@@ -29,10 +29,14 @@ function AdminProductCard({ product }: { product: ProductWithRelations }) {
         : 0;
   const previewLink = getInvitationPreviewHref(product);
 
+  const useInvitationMockup =
+    isInvitation &&
+    (!product.cover_image || product.cover_image === "/images/cat-undangan.jpg");
+
   return (
     <article className="flex flex-col overflow-hidden rounded-[10px] border border-border bg-paper">
       <div className="relative aspect-[4/5] w-full overflow-hidden bg-surface-subtle">
-        {isInvitation ? (
+        {useInvitationMockup ? (
           <InvitationPreviewCard slug={product.slug} title={product.name} />
         ) : (
           <Image
@@ -45,7 +49,7 @@ function AdminProductCard({ product }: { product: ProductWithRelations }) {
         )}
         <div className="absolute top-3 right-3 left-3 flex flex-wrap items-center justify-between gap-1.5">
           <span className="status-badge bg-paper/95 text-charcoal">
-            {isInvitation ? "Undangan Digital" : "Sewa Seserahan"}
+            {isInvitation ? "Undangan Digital" : "Hias dan Sewa Seserahan"}
           </span>
           <span
             className={`status-badge ${
@@ -171,7 +175,7 @@ export default async function AdminProductsPage({
     { key: "semua", label: `Semua (${all.length})`, href: buildTabHref("semua") },
     {
       key: "seserahan",
-      label: `Sewa Seserahan (${seserahanList.length})`,
+      label: `Hias dan Sewa Seserahan (${seserahanList.length})`,
       href: buildTabHref("seserahan"),
     },
     {
@@ -281,7 +285,7 @@ export default async function AdminProductsPage({
           title={rawAll.length === 0 ? "Belum ada produk" : "Tidak ada produk yang cocok"}
           description={
             rawAll.length === 0
-              ? "Tambahkan paket sewa seserahan atau tema undangan digital pertama Anda."
+              ? "Tambahkan paket hias dan sewa seserahan atau tema undangan digital pertama Anda."
               : "Ubah kata kunci pencarian atau filter status untuk melihat produk lain."
           }
           actionLabel={rawAll.length === 0 ? "Tambah Produk" : "Reset Filter"}
@@ -293,12 +297,12 @@ export default async function AdminProductsPage({
             <section className="space-y-4">
               {activeFilter === "semua" ? (
                 <h2 className="editorial-heading border-b border-champagne pb-2.5 text-2xl">
-                  Sewa Seserahan
+                  Hias dan Sewa Seserahan
                 </h2>
               ) : null}
               {seserahanList.length === 0 ? (
                 <p className="rounded-[10px] border border-border bg-paper p-5 text-sm text-muted">
-                  Belum ada produk pada filter Sewa Seserahan ini.
+                  Belum ada produk pada filter Hias dan Sewa Seserahan ini.
                 </p>
               ) : (
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">

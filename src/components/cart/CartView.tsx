@@ -212,7 +212,7 @@ export function CartView({ items }: { items: CartItemWithProduct[] }) {
           </div>
           {summary.hasSeserahan ? (
             <div className="flex justify-between gap-2">
-              <dt className="text-muted">Sewa seserahan</dt>
+              <dt className="text-muted">Hias dan sewa seserahan</dt>
               <dd className="font-medium text-charcoal">{summary.seserahanUnits} set</dd>
             </div>
           ) : null}

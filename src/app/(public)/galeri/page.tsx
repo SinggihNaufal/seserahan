@@ -3,12 +3,14 @@ import Image from "next/image";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { WeddingRingsMark } from "@/components/ui/BotanicalAccent";
+import { getPublicGalleryItems } from "@/lib/data/gallery";
 import {
   filterGalleryItems,
-  STUDIO_GALLERY_ITEMS,
   type GalleryCategory,
 } from "@/lib/data/studioContent";
 import { getBusinessConfig } from "@/lib/supabase/env";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Galeri Studio",
@@ -18,7 +20,7 @@ export const metadata: Metadata = {
 
 const FILTER_TABS: { key: GalleryCategory; label: string; href: string }[] = [
   { key: "semua", label: "Semua", href: "/galeri" },
-  { key: "seserahan", label: "Sewa Seserahan", href: "/galeri?kategori=seserahan" },
+  { key: "seserahan", label: "Hias dan Sewa Seserahan", href: "/galeri?kategori=seserahan" },
   { key: "undangan-digital", label: "Undangan Digital", href: "/galeri?kategori=undangan-digital" },
 ];
 
@@ -33,7 +35,8 @@ export default async function GaleriPage({
       ? params.kategori
       : "semua";
 
-  const items = filterGalleryItems(activeFilter, STUDIO_GALLERY_ITEMS);
+  const { items: allGalleryItems } = await getPublicGalleryItems();
+  const items = filterGalleryItems(activeFilter, allGalleryItems);
   const { name, whatsappNumber } = getBusinessConfig();
   const waHref = `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(
     `Halo ${name}, saya melihat galeri studio dan ingin berkonsultasi mengenai paket acara saya.`
@@ -114,7 +117,7 @@ export default async function GaleriPage({
                   className="object-cover saturate-[0.82]"
                 />
                 <span className="absolute top-2 left-2 bg-paper/95 px-1.5 py-1 text-[8px] font-medium tracking-[0.08em] text-charcoal uppercase sm:top-3 sm:left-3 sm:px-2.5 sm:py-1.5 sm:text-[10px] sm:tracking-[0.1em]">
-                  {item.category === "undangan_digital" ? "Undangan Digital" : "Sewa Seserahan"}
+                  {item.category === "undangan_digital" ? "Undangan Digital" : "Hias dan Sewa Seserahan"}
                 </span>
               </div>
 

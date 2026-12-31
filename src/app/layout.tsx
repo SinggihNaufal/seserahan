@@ -22,11 +22,11 @@ const businessName = process.env.NEXT_PUBLIC_BUSINESS_NAME || "Serah.in";
 
 export const metadata: Metadata = {
   title: {
-    default: `${businessName} | Sewa Seserahan & Undangan Digital`,
+    default: `${businessName} | Hias dan Sewa Seserahan & Undangan Digital`,
     template: `%s | ${businessName}`,
   },
   description:
-    "Studio kurasi sewa seserahan pernikahan dan undangan digital dalam satu tempat.",
+    "Studio kurasi hias dan sewa seserahan pernikahan dan undangan digital dalam satu tempat.",
 };
 
 export default function RootLayout({

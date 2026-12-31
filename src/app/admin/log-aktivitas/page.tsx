@@ -27,6 +27,12 @@ const ACTION_LABELS: Record<string, string> = {
   update_order_status: "Ubah Status Pesanan",
   confirm_payment: "Konfirmasi Pembayaran Lunas",
   update_return_status: "Perbarui Pengembalian Sewa",
+  update_invitation_delivery: "Kirim Link & Revisi Undangan Digital",
+  create_gallery_item: "Tambah Foto Detail Material & Suasana",
+  update_gallery_item: "Perbarui Foto Detail Material & Suasana",
+  delete_gallery_item: "Hapus Foto Detail Material & Suasana",
+  activate_gallery_item: "Tampilkan Foto Galeri",
+  deactivate_gallery_item: "Sembunyikan Foto Galeri",
 };
 
 export default async function AdminLogsPage() {

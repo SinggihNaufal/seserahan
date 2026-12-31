@@ -305,9 +305,10 @@ export function CartCheckoutForm({
         {summary.hasSeserahan ? (
           <div className="space-y-4 border-t border-border pt-6">
             <div>
-              <h2 className="editorial-heading text-2xl">Jadwal Sewa & Pengembalian Seserahan</h2>
+              <h2 className="editorial-heading text-2xl">Jadwal Hias di Lokasi &amp; Pengembalian</h2>
               <p className="mt-1 text-sm text-muted">
-                Khusus sewa. Denda kerusakan Rp50.000/unit, keterlambatan Rp25.000/hari/set.
+                Tim Serah.in datang menghias langsung di lokasi Anda. Properti khusus sewa (denda
+                kerusakan Rp50.000/unit, keterlambatan Rp25.000/hari/set).
               </p>
             </div>
 
@@ -317,7 +318,7 @@ export function CartCheckoutForm({
                   htmlFor="rentalStartDate"
                   className="mb-1.5 block text-sm font-medium text-charcoal"
                 >
-                  Tanggal mulai sewa / ambil
+                  Tanggal hias di lokasi
                 </label>
                 <input
                   id="rentalStartDate"
@@ -339,7 +340,7 @@ export function CartCheckoutForm({
                   htmlFor="returnDate"
                   className="mb-1.5 block text-sm font-medium text-charcoal"
                 >
-                  Tanggal pengembalian (wajib)
+                  Tanggal pengembalian properti (wajib)
                 </label>
                 <input
                   id="returnDate"
@@ -388,7 +389,7 @@ export function CartCheckoutForm({
                 htmlFor="shippingAddress"
                 className="mb-1.5 block text-sm font-medium text-charcoal"
               >
-                Alamat pengantaran / rencana pengambilan
+                Alamat lengkap lokasi hias
               </label>
               <textarea
                 id="shippingAddress"
@@ -396,7 +397,7 @@ export function CartCheckoutForm({
                 rows={3}
                 value={values.shippingAddress}
                 onChange={(e) => updateField("shippingAddress", e.target.value)}
-                placeholder="Alamat lengkap atau catatan ambil di studio"
+                placeholder="Alamat lengkap rumah atau lokasi tempat tim datang menghias"
                 aria-invalid={Boolean(shippingAddressError)}
                 className={`form-field ${shippingAddressError ? "border-danger" : ""}`}
                 required
@@ -413,7 +414,8 @@ export function CartCheckoutForm({
             <div>
               <h2 className="editorial-heading text-2xl">Data Undangan Digital</h2>
               <p className="mt-1 text-sm text-muted">
-                {summary.digitalUnits} undangan digital. Hosting aktif maksimal 1 tahun.
+                {summary.digitalUnits} undangan digital. Admin akan mengirim link website jadi di
+                Detail Pesanan (revisi sesuai paket, hosting maks. 1 tahun).
               </p>
             </div>
 
@@ -672,7 +674,7 @@ export function CartCheckoutForm({
                 target="_blank"
                 className="font-medium text-deep-sage underline underline-offset-4"
               >
-                ketentuan sewa seserahan & layanan undangan digital
+                ketentuan hias dan sewa seserahan & layanan undangan digital
               </Link>{" "}
               yang berlaku.
             </span>
@@ -722,7 +724,7 @@ export function CartCheckoutForm({
           </div>
           {summary.hasSeserahan ? (
             <div className="flex justify-between gap-2">
-              <dt className="text-muted">Sewa seserahan</dt>
+              <dt className="text-muted">Hias dan sewa seserahan</dt>
               <dd className="text-charcoal">{summary.seserahanUnits} set</dd>
             </div>
           ) : null}

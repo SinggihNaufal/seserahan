@@ -31,7 +31,7 @@ export function HeroSection() {
                 <span>Jelajahi koleksi ↗</span>
               </Link>
               <Link
-                href="/#cerita"
+                href="/tentang"
                 className="button-secondary !min-h-[38px] !px-3.5 !py-2 !text-[9px] sm:!min-h-[44px] sm:!px-6 sm:!py-3 sm:!text-[11px]"
               >
                 Kenali kami
@@ -63,7 +63,7 @@ export function HeroSection() {
                 A day to remember
               </strong>
               <small className="mt-1 block text-[8px] tracking-[0.12em] text-muted uppercase lg:text-[9px]">
-                Sewa seserahan · Undangan digital
+                Hias dan sewa seserahan · Undangan digital
               </small>
             </div>
           </div>
@@ -72,7 +72,7 @@ export function HeroSection() {
         <dl className="mt-10 grid grid-cols-2 gap-x-6 gap-y-5 border-t border-border pt-6 sm:mt-12 sm:pt-7 lg:grid-cols-4">
           <div>
             <dt className="font-serif text-[18px] leading-snug font-medium text-charcoal sm:text-[21px]">
-              Sewa Seserahan
+              Hias dan Sewa Seserahan
             </dt>
             <dd className="mt-1 text-xs leading-relaxed text-muted">
               Box akrilik &amp; kayu, khusus sewa

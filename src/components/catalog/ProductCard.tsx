@@ -12,7 +12,7 @@ import { ProductImageSlider } from "./ProductImageSlider";
 export function ProductCard({ product }: { product: ProductWithRelations }) {
   const href = `/produk/${product.slug}`;
   const isInvitation = product.product_type === "undangan_digital";
-  const categoryTag = isInvitation ? "Undangan Digital" : "Sewa Seserahan";
+  const categoryTag = isInvitation ? "Undangan Digital" : "Hias dan Sewa Seserahan";
   const microLabel = isInvitation ? "Hosting maks. 1 tahun" : "Khusus sewa";
   const previewLink = getInvitationPreviewHref(product);
 

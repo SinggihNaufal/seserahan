@@ -1,7 +1,9 @@
 import {
-  ORDER_STATUS_LABELS,
+  getOrderStatusLabel,
   PAYMENT_STATUS_LABELS,
   RETURN_STATUS_LABELS,
+  type DigitalDeliveryStatus,
+  type OrderServiceScope,
 } from "@/lib/domain/orders";
 import type { OrderStatus, PaymentStatus, ReturnStatus } from "@/types/database";
 
@@ -34,10 +36,16 @@ const RETURN_TONES: Record<ReturnStatus, string> = {
   damaged: "bg-danger-bg text-danger-ink",
 };
 
-export function OrderStatusBadge({ status }: { status: OrderStatus }) {
+export function OrderStatusBadge({
+  status,
+  scope,
+}: {
+  status: OrderStatus;
+  scope?: OrderServiceScope;
+}) {
   return (
     <span className={`status-badge ${ORDER_TONES[status]}`}>
-      {ORDER_STATUS_LABELS[status]}
+      {getOrderStatusLabel(status, scope)}
     </span>
   );
 }
@@ -48,6 +56,18 @@ export function ReturnStatusBadge({ status }: { status: ReturnStatus }) {
       {RETURN_STATUS_LABELS[status]}
     </span>
   );
+}
+
+export function DigitalDeliveryBadge({
+  status,
+}: {
+  status: DigitalDeliveryStatus;
+}) {
+  const toneClass =
+    status.tone === "success"
+      ? "bg-success-bg text-success-ink"
+      : "bg-warning-bg text-warning-ink";
+  return <span className={`status-badge ${toneClass}`}>{status.label}</span>;
 }
 
 export function PaymentStatusBadge({

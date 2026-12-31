@@ -40,7 +40,7 @@ export default async function NewProductPage({
       <h1 className="editorial-heading text-3xl sm:text-4xl">
         {defaultType === "undangan_digital"
           ? "Tambah Undangan Digital"
-          : "Tambah Paket Sewa Seserahan"}
+          : "Tambah Paket Hias dan Sewa Seserahan"}
       </h1>
       <ProductForm
         categories={(categories ?? []) as Category[]}

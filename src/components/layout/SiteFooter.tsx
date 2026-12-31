@@ -5,7 +5,7 @@ import { WeddingRingsMark } from "@/components/ui/BotanicalAccent";
 export function SiteFooter() {
   const { name, whatsappNumber } = getBusinessConfig();
   const waHref = `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(
-    `Halo ${name}, saya ingin berkonsultasi mengenai sewa seserahan atau undangan digital.`
+    `Halo ${name}, saya ingin berkonsultasi mengenai hias dan sewa seserahan atau undangan digital.`
   )}`;
 
   return (
@@ -22,7 +22,7 @@ export function SiteFooter() {
             <p className="mt-3 max-w-xs text-xs leading-relaxed text-[#c6c9bf]">
               Curated details for meaningful celebrations.
               <br />
-              Sewa seserahan dan undangan digital dalam satu tempat.
+              Hias dan sewa seserahan dan undangan digital dalam satu tempat.
             </p>
             <WeddingRingsMark className="mt-4 h-4 w-7 text-[#d9c6b0]/75" />
           </div>
@@ -37,7 +37,7 @@ export function SiteFooter() {
                   href="/produk?kategori=seserahan"
                   className="inline-block py-0.5 transition-colors hover:text-[#f4f1e8]"
                 >
-                  Sewa Seserahan
+                  Hias dan Sewa Seserahan
                 </Link>
               </li>
               <li>
@@ -58,7 +58,7 @@ export function SiteFooter() {
               </li>
               <li>
                 <Link
-                  href="/#pilihan"
+                  href="/produk"
                   className="inline-block py-0.5 transition-colors hover:text-[#f4f1e8]"
                 >
                   Koleksi Pilihan
@@ -90,7 +90,7 @@ export function SiteFooter() {
               </li>
               <li>
                 <Link
-                  href="/#alur-pemesanan"
+                  href="/cara-pesan"
                   className="inline-block py-0.5 transition-colors hover:text-[#f4f1e8]"
                 >
                   Cara Pemesanan
@@ -152,7 +152,7 @@ export function SiteFooter() {
 
         <div className="mt-8 flex flex-col gap-2 border-t border-white/15 pt-4 text-[10px] tracking-[0.08em] text-[#aeb3a7] uppercase sm:flex-row sm:items-center sm:justify-between">
           <span>© 2026 {name.toUpperCase()}. ALL RIGHTS RESERVED.</span>
-          <span>Sewa seserahan &amp; undangan digital.</span>
+          <span>Hias dan sewa seserahan &amp; undangan digital.</span>
         </div>
       </div>
     </footer>

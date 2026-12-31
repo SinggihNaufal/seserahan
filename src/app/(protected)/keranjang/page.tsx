@@ -5,8 +5,14 @@ import { CartView } from "@/components/cart/CartView";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { OrderStatusBadge, PaymentStatusBadge } from "@/components/ui/OrderStatusBadge";
 import { requireUser } from "@/lib/auth/guards";
+import { syncAutoCompletedOrders } from "@/lib/data/autoComplete";
 import { getUserCart } from "@/lib/data/cart";
-import { formatDateId, formatRupiah } from "@/lib/domain/orders";
+import {
+  extractOrderServiceLifecycles,
+  formatDateId,
+  formatRupiah,
+  getOrderServiceScopeFromItems,
+} from "@/lib/domain/orders";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
 import type { OrderStatus, PaymentStatus } from "@/types/database";
@@ -27,7 +33,14 @@ export default async function KeranjangPage() {
     total: number;
     order_status: string;
     created_at: string;
-    order_items?: { product_name_snapshot?: string; quantity?: number }[] | null;
+    updated_at?: string | null;
+    order_items?: {
+      id?: string;
+      product_name_snapshot?: string;
+      product_type_snapshot?: string | null;
+      quantity?: number;
+      custom_details?: Record<string, string | number | boolean | null> | null;
+    }[] | null;
     payments?: { payment_status?: string; is_demo?: boolean }[] | null;
   }[] = [];
 
@@ -36,12 +49,12 @@ export default async function KeranjangPage() {
     const { data } = await supabase
       .from("orders")
       .select(
-        "id, order_number, total, order_status, created_at, order_items(product_name_snapshot, quantity), payments(payment_status, is_demo)"
+        "id, order_number, total, order_status, created_at, updated_at, order_items(id, product_name_snapshot, product_type_snapshot, quantity, custom_details), payments(payment_status, is_demo)"
       )
       .eq("user_id", user.id)
       .order("created_at", { ascending: false })
       .limit(5);
-    recentOrders = data ?? [];
+    recentOrders = await syncAutoCompletedOrders(data ?? []);
   }
 
   return (
@@ -62,7 +75,7 @@ export default async function KeranjangPage() {
           Keranjang Belanja
         </h1>
         <p className="mt-2 text-sm text-muted">
-          Gabungkan beberapa paket sewa seserahan dan tema undangan digital dalam satu pesanan.
+          Gabungkan beberapa paket hias dan sewa seserahan dan tema undangan digital dalam satu pesanan.
         </p>
       </header>
 
@@ -94,7 +107,7 @@ export default async function KeranjangPage() {
           ) : (
             <EmptyState
               title="Keranjang Anda masih kosong"
-              description="Tambahkan paket sewa seserahan atau tema undangan digital dari katalog produk."
+              description="Tambahkan paket hias dan sewa seserahan atau tema undangan digital dari katalog produk."
               actionLabel="Jelajahi Produk"
               actionHref="/produk"
             />
@@ -131,6 +144,15 @@ export default async function KeranjangPage() {
                     : firstName;
                 const payment = Array.isArray(order.payments) ? order.payments[0] : null;
                 const paymentStatus = (payment?.payment_status ?? "unpaid") as PaymentStatus;
+                const scope = getOrderServiceScopeFromItems(items);
+                const lifecycles = extractOrderServiceLifecycles(
+                  order.order_status as OrderStatus,
+                  items,
+                  order.updated_at
+                );
+                const isMixedRow = Boolean(
+                  lifecycles.undangan_digital && lifecycles.seserahan
+                );
 
                 return (
                   <article
@@ -149,7 +171,29 @@ export default async function KeranjangPage() {
                         </span>
                       </p>
                       <div className="flex flex-wrap items-center gap-2 pt-1">
-                        <OrderStatusBadge status={order.order_status as OrderStatus} />
+                        {isMixedRow && lifecycles.undangan_digital && lifecycles.seserahan ? (
+                          <>
+                            <span className="text-[10px] font-medium text-muted uppercase">
+                              Undangan:
+                            </span>
+                            <OrderStatusBadge
+                              status={lifecycles.undangan_digital.status}
+                              scope="undangan_digital"
+                            />
+                            <span className="text-[10px] font-medium text-muted uppercase">
+                              Seserahan:
+                            </span>
+                            <OrderStatusBadge
+                              status={lifecycles.seserahan.status}
+                              scope="seserahan"
+                            />
+                          </>
+                        ) : (
+                          <OrderStatusBadge
+                            status={order.order_status as OrderStatus}
+                            scope={scope}
+                          />
+                        )}
                         <PaymentStatusBadge
                           status={paymentStatus}
                           isDemo={Boolean(payment?.is_demo)}

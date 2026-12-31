@@ -6,11 +6,13 @@ import { usePathname } from "next/navigation";
 import {
   ClipboardList,
   CreditCard,
-  FolderTree,
   History,
+  Images,
   LayoutDashboard,
   Menu,
   Package,
+  PanelLeftClose,
+  PanelLeftOpen,
   Store,
   UserCog,
   Users,
@@ -24,10 +26,10 @@ const GROUPS = [
     items: [{ label: "Dashboard", href: "/admin", icon: LayoutDashboard }],
   },
   {
-    label: "Katalog",
+    label: "Website",
     items: [
       { label: "Produk", href: "/admin/produk", icon: Package },
-      { label: "Kategori", href: "/admin/kategori", icon: FolderTree },
+      { label: "Galeri", href: "/admin/galeri", icon: Images },
     ],
   },
   {
@@ -40,77 +42,118 @@ const GROUPS = [
   {
     label: "Sistem",
     items: [
-      { label: "Data Pembeli", href: "/admin/pengguna", icon: Users },
-      { label: "Log Aktivitas", href: "/admin/log-aktivitas", icon: History },
-      { label: "Profil Admin", href: "/admin/profil", icon: UserCog },
+      { label: "Pembeli", href: "/admin/pengguna", icon: Users },
+      { label: "Log", href: "/admin/log-aktivitas", icon: History },
+      { label: "Profil", href: "/admin/profil", icon: UserCog },
     ],
   },
 ];
 
 function SidebarContent({
   businessName,
+  collapsed = false,
   onNavigate,
 }: {
   businessName: string;
+  collapsed?: boolean;
   onNavigate?: () => void;
 }) {
   const pathname = usePathname();
+  const initial = (businessName.trim()[0] || "S").toUpperCase();
 
   return (
     <div className="flex h-full flex-col bg-paper text-charcoal">
-      <div className="border-b border-border px-5 py-5">
-        <p className="font-serif text-2xl font-medium text-charcoal">{businessName}</p>
-        <p className="mt-0.5 text-xs text-muted">Admin Studio</p>
+      <div className="flex h-16 items-center overflow-hidden border-b border-border px-4">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-ivory font-serif text-xl font-medium text-deep-sage">
+          {initial}
+        </div>
+        <div
+          className={`min-w-0 overflow-hidden whitespace-nowrap transition-[max-width,opacity,margin] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            collapsed ? "ml-0 max-w-0 opacity-0" : "ml-3 max-w-[160px] opacity-100"
+          }`}
+        >
+          <p className="truncate font-serif text-xl leading-none font-medium text-charcoal">
+            {businessName}
+          </p>
+          <p className="mt-1 text-[11px] text-muted">Admin Studio</p>
+        </div>
       </div>
 
-      <nav aria-label="Navigasi admin" className="flex-1 space-y-5 overflow-y-auto px-3 py-5">
-        {GROUPS.map((group) => (
-          <div key={group.label}>
-            <p className="px-3 text-[11px] font-semibold tracking-[0.12em] text-muted uppercase">
-              {group.label}
-            </p>
-            <ul className="mt-1.5 space-y-1">
-              {group.items.map((item) => {
-                const Icon = item.icon;
-                const active =
-                  item.href === "/admin"
-                    ? pathname === "/admin"
-                    : pathname.startsWith(item.href);
-                return (
-                  <li key={item.href}>
-                    <Link
-                      href={item.href}
-                      onClick={onNavigate}
-                      aria-current={active ? "page" : undefined}
-                      className={`flex min-h-[42px] items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors ${
-                        active
-                          ? "bg-deep-sage text-paper"
-                          : "text-charcoal/80 hover:bg-ivory hover:text-charcoal"
-                      }`}
-                    >
-                      <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      <span>{item.label}</span>
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        ))}
+      <nav aria-label="Navigasi admin" className="flex-1 overflow-y-auto px-3 py-4">
+        <div className="space-y-3">
+          {GROUPS.map((group) => (
+            <div key={group.label}>
+              <p
+                aria-hidden={collapsed}
+                className={`overflow-hidden px-3 text-[11px] font-semibold tracking-[0.12em] whitespace-nowrap text-muted uppercase transition-[max-height,opacity,margin] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                  collapsed ? "mb-0 max-h-0 opacity-0" : "mb-1.5 max-h-5 opacity-100"
+                }`}
+              >
+                {group.label}
+              </p>
+              <ul className="space-y-1">
+                {group.items.map((item) => {
+                  const Icon = item.icon;
+                  const active =
+                    item.href === "/admin"
+                      ? pathname === "/admin"
+                      : pathname.startsWith(item.href);
+                  return (
+                    <li key={item.href}>
+                      <Link
+                        href={item.href}
+                        onClick={onNavigate}
+                        title={collapsed ? item.label : undefined}
+                        aria-label={collapsed ? item.label : undefined}
+                        aria-current={active ? "page" : undefined}
+                        className={`flex min-h-[42px] items-center rounded-xl px-4 text-sm font-medium transition-colors duration-150 ${
+                          active
+                            ? "bg-deep-sage text-paper"
+                            : "text-charcoal/80 hover:bg-ivory hover:text-charcoal"
+                        }`}
+                      >
+                        <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span
+                          className={`overflow-hidden whitespace-nowrap transition-[max-width,opacity,margin] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                            collapsed ? "ml-0 max-w-0 opacity-0" : "ml-3 max-w-[140px] opacity-100"
+                          }`}
+                        >
+                          {item.label}
+                        </span>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
+        </div>
       </nav>
 
       <div className="space-y-1 border-t border-border p-3">
         <Link
           href="/"
           onClick={onNavigate}
-          className="flex min-h-[42px] items-center gap-3 rounded-xl px-3 text-sm font-medium text-charcoal/80 transition-colors hover:bg-ivory hover:text-charcoal"
+          title={collapsed ? "Website" : undefined}
+          aria-label={collapsed ? "Lihat Website" : undefined}
+          className="flex min-h-[42px] items-center rounded-xl px-4 text-sm font-medium text-charcoal/80 transition-colors hover:bg-ivory hover:text-charcoal"
         >
           <Store className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>Lihat Website</span>
+          <span
+            className={`overflow-hidden whitespace-nowrap transition-[max-width,opacity,margin] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              collapsed ? "ml-0 max-w-0 opacity-0" : "ml-3 max-w-[140px] opacity-100"
+            }`}
+          >
+            Website
+          </span>
         </Link>
         <LogoutButton
           onBeforeOpen={onNavigate}
-          className="flex min-h-[42px] w-full items-center gap-3 rounded-xl px-3 text-sm font-medium text-danger-ink transition-colors hover:bg-danger-bg/60"
+          className={`flex min-h-[42px] w-full items-center rounded-xl px-4 text-sm font-medium text-danger-ink transition-colors hover:bg-danger-bg/60 [&>span]:overflow-hidden [&>span]:whitespace-nowrap [&>span]:transition-[max-width,opacity,margin] [&>span]:duration-300 [&>span]:ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            collapsed
+              ? "[&>span]:ml-0 [&>span]:max-w-0 [&>span]:opacity-0"
+              : "[&>span]:ml-3 [&>span]:max-w-[140px] [&>span]:opacity-100"
+          }`}
         />
       </div>
     </div>
@@ -127,6 +170,7 @@ export function AdminShell({
   children: React.ReactNode;
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -137,9 +181,13 @@ export function AdminShell({
   }, [mobileOpen]);
 
   return (
-    <div className="min-h-screen bg-ivory lg:grid lg:grid-cols-[248px_1fr] print:block print:bg-white">
-      <aside className="hidden border-r border-border bg-paper lg:sticky lg:top-0 lg:block lg:h-screen print:hidden">
-        <SidebarContent businessName={businessName} />
+    <div className="min-h-screen bg-ivory lg:flex print:block print:bg-white">
+      <aside
+        className={`hidden shrink-0 overflow-hidden border-r border-border bg-paper transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[width] lg:sticky lg:top-0 lg:block lg:h-screen print:hidden ${
+          collapsed ? "w-[72px]" : "w-[232px]"
+        }`}
+      >
+        <SidebarContent businessName={businessName} collapsed={collapsed} />
       </aside>
 
       <dialog
@@ -152,7 +200,7 @@ export function AdminShell({
         onClick={(e) => {
           if (e.target === dialogRef.current) setMobileOpen(false);
         }}
-        className="m-0 h-dvh max-h-dvh w-[min(85vw,272px)] bg-paper p-0 text-charcoal shadow-2xl lg:hidden"
+        className="m-0 h-dvh max-h-dvh w-[min(85vw,264px)] bg-paper p-0 text-charcoal shadow-2xl lg:hidden"
       >
         <div className="flex items-center justify-end border-b border-border px-3 py-2">
           <button
@@ -170,19 +218,35 @@ export function AdminShell({
         />
       </dialog>
 
-      <div className="flex min-w-0 flex-col">
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-4 border-b border-border bg-ivory/95 px-5 backdrop-blur-sm lg:justify-end lg:px-8 print:hidden">
-          <div className="flex min-w-0 items-center gap-3 lg:hidden">
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-4 border-b border-border bg-ivory/95 px-5 backdrop-blur-sm lg:px-8 print:hidden">
+          <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
               aria-expanded={mobileOpen}
-              className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-border-strong bg-paper px-3 text-sm font-medium text-charcoal"
+              className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-border-strong bg-paper px-3 text-sm font-medium text-charcoal lg:hidden"
             >
               <Menu className="h-4 w-4" aria-hidden="true" />
               <span>Menu</span>
             </button>
-            <span className="truncate font-serif text-xl text-charcoal">{businessName}</span>
+            <span className="truncate font-serif text-xl text-charcoal lg:hidden">
+              {businessName}
+            </span>
+
+            <button
+              type="button"
+              onClick={() => setCollapsed((prev) => !prev)}
+              aria-label={collapsed ? "Perbesar sidebar" : "Perkecil sidebar"}
+              title={collapsed ? "Perbesar sidebar" : "Perkecil sidebar"}
+              className="hidden h-9 w-9 items-center justify-center rounded-lg border border-border-strong bg-paper text-charcoal transition-colors hover:border-deep-sage hover:text-deep-sage lg:inline-flex"
+            >
+              {collapsed ? (
+                <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+              )}
+            </button>
           </div>
 
           <p className="truncate text-sm font-medium text-charcoal">{adminName}</p>

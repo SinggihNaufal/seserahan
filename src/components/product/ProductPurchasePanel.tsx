@@ -225,7 +225,7 @@ export function ProductPurchasePanel({ product }: { product: ProductWithRelation
 
       <section className="rounded-[18px] border border-border bg-ivory p-5">
         <h2 className="text-sm font-semibold text-charcoal">
-          Ketentuan Berlaku ({isInvitation ? "Undangan Digital" : "Sewa Seserahan"})
+          Ketentuan Berlaku ({isInvitation ? "Undangan Digital" : "Hias dan Sewa Seserahan"})
         </h2>
         <ul className="mt-2.5 list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-muted">
           {terms.map((line) => (

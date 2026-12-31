@@ -53,7 +53,7 @@ export default function KetentuanPage() {
           className="scroll-mt-24 rounded-[10px] border border-border border-t-2 border-t-deep-sage bg-paper p-6 sm:p-8"
         >
           <span className="status-badge bg-warning-bg text-warning-ink">Khusus Sewa</span>
-          <h2 className="editorial-heading mt-4 text-3xl">Sewa Seserahan</h2>
+          <h2 className="editorial-heading mt-4 text-3xl">Hias dan Sewa Seserahan</h2>
           <ul className="mt-4 list-disc space-y-2.5 pl-5 text-sm leading-relaxed text-charcoal">
             {rentalLines.map((line) => (
               <li key={line}>{line}</li>
@@ -103,7 +103,7 @@ export default function KetentuanPage() {
         <div className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-2">
           <article className="rounded-[10px] border border-border bg-paper p-6">
             <h3 className="font-serif text-2xl font-medium text-charcoal">
-              Pesanan Sewa Seserahan
+              Pesanan Hias dan Sewa Seserahan
             </h3>
             <ul className="mt-3 list-disc space-y-2 pl-5 text-sm leading-relaxed text-muted">
               {RENTAL_CHECKLIST.map((line) => (

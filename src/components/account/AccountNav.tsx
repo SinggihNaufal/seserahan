@@ -5,7 +5,6 @@ import { usePathname } from "next/navigation";
 import { LogoutButton } from "@/components/auth/LogoutButton";
 
 const LINKS = [
-  { label: "Ringkasan", href: "/akun" },
   { label: "Pesanan", href: "/akun/pesanan" },
   { label: "Profil", href: "/akun/profil" },
 ];
@@ -18,8 +17,8 @@ export function AccountNav({ isAdmin = false }: { isAdmin?: boolean }) {
       <nav aria-label="Navigasi akun" className="flex flex-wrap items-center gap-x-6 gap-y-1">
         {LINKS.map((item) => {
           const active =
-            item.href === "/akun"
-              ? pathname === "/akun"
+            item.href === "/akun/pesanan"
+              ? pathname === "/akun" || pathname.startsWith("/akun/pesanan")
               : pathname.startsWith(item.href);
           return (
             <Link

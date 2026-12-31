@@ -21,7 +21,7 @@ export const STUDIO_GALLERY_ITEMS: StudioGalleryItem[] = [
     category: "seserahan",
     palette: "Ivory · Putih · Sage",
     materialNote: "Tutup akrilik bening tebal dengan tata bunga putih bersih untuk akad siang.",
-    ctaLabel: "Lihat Sewa Seserahan",
+    ctaLabel: "Lihat Hias dan Sewa Seserahan",
     ctaHref: "/produk?kategori=seserahan",
   },
   {
@@ -32,7 +32,7 @@ export const STUDIO_GALLERY_ITEMS: StudioGalleryItem[] = [
     category: "seserahan",
     palette: "Oak Muda · Ivory · Sage",
     materialNote: "Nampan kayu seragam dengan pita kain natural untuk lamaran dan akad.",
-    ctaLabel: "Lihat Sewa Seserahan",
+    ctaLabel: "Lihat Hias dan Sewa Seserahan",
     ctaHref: "/produk?kategori=seserahan",
   },
   {
@@ -43,7 +43,7 @@ export const STUDIO_GALLERY_ITEMS: StudioGalleryItem[] = [
     category: "seserahan",
     palette: "Bening · Sage · Champagne",
     materialNote: "Aksen pita satin tipis agar isi hantaran tetap menjadi pusat perhatian.",
-    ctaLabel: "Lihat Sewa Seserahan",
+    ctaLabel: "Lihat Hias dan Sewa Seserahan",
     ctaHref: "/produk?kategori=seserahan",
   },
   {
@@ -54,7 +54,7 @@ export const STUDIO_GALLERY_ITEMS: StudioGalleryItem[] = [
     category: "seserahan",
     palette: "Kayu Hangat · Dusty Rose",
     materialNote: "Cocok untuk konsep rumah tangga hangat dengan sentuhan warna tanah lembut.",
-    ctaLabel: "Lihat Sewa Seserahan",
+    ctaLabel: "Lihat Hias dan Sewa Seserahan",
     ctaHref: "/produk?kategori=seserahan",
   },
   {
@@ -65,7 +65,7 @@ export const STUDIO_GALLERY_ITEMS: StudioGalleryItem[] = [
     category: "seserahan",
     palette: "Linen · Kayu · Putih",
     materialNote: "Proporsi ketinggian bertingkat agar mudah difoto dan tertata saat serah terima.",
-    ctaLabel: "Lihat Sewa Seserahan",
+    ctaLabel: "Lihat Hias dan Sewa Seserahan",
     ctaHref: "/produk?kategori=seserahan",
   },
   {
@@ -130,30 +130,30 @@ export interface ServiceComparisonSpec {
 export const SERVICE_COMPARISON: ServiceComparisonSpec[] = [
   {
     id: "seserahan",
-    eyebrow: "Khusus Sewa",
-    title: "Sewa Seserahan",
-    summary: "Pilihan box akrilik dan nampan kayu terawat dengan jadwal pengembalian tercatat.",
+    eyebrow: "Hias di Lokasi · Sewa",
+    title: "Hias dan Sewa Seserahan",
+    summary: "Tim datang langsung ke lokasi Anda untuk merangkai dan menghias seserahan dengan box sewa.",
     accent: "deep-sage",
     rows: [
-      { label: "Status layanan", value: "Sewa pakai (bukan beli putus)" },
-      { label: "Masa sewa standar", value: "3 hari (ambil H-1, kembali sesuai jadwal)" },
+      { label: "Proses layanan", value: "Tim datang & hias langsung di tempat" },
+      { label: "Status properti", value: "Sewa pakai 3 hari (bukan beli putus)" },
       { label: "Denda kerusakan", value: "Rp50.000 / unit (ringan atau sedang)" },
       { label: "Keterlambatan", value: "Rp25.000 / hari / set" },
-      { label: "Data saat checkout", value: "Tanggal ambil, kembali, alamat, warna pita" },
+      { label: "Data saat checkout", value: "Jadwal hias di lokasi, tgl kembali, alamat, pita" },
     ],
     ctaLabel: "Pilih Paket Seserahan ↗",
     ctaHref: "/produk?kategori=seserahan",
   },
   {
     id: "undangan-digital",
-    eyebrow: "Website Undangan",
+    eyebrow: "Link Web · Revisi Paket",
     title: "Undangan Digital",
-    summary: "Tautan website siap dibagikan untuk keluarga dan tamu dari ponsel maupun desktop.",
+    summary: "Pesan, isi data acara, terima link website jadi dari admin, lalu ajukan revisi sesuai paket.",
     accent: "clay",
     rows: [
-      { label: "Status layanan", value: "Layanan pembuatan & hosting web" },
+      { label: "Alur pengerjaan", value: "Isi data -> Admin kirim link web jadi" },
+      { label: "Revisi data & teks", value: "Sesuai kuota paket yang dipilih" },
       { label: "Masa aktif hosting", value: "Maksimal 1 tahun sejak publikasi" },
-      { label: "Pratinjau tema", value: "Tersedia tautan contoh sebelum login" },
       { label: "Lokasi acara", value: "Tautan Google Maps tervalidasi saat checkout" },
       { label: "Data saat checkout", value: "Nama mempelai, orang tua, jadwal, alamat" },
     ],
@@ -169,9 +169,19 @@ export interface StudioFaqItem {
 
 export const STUDIO_FAQS: StudioFaqItem[] = [
   {
+    question: "Bagaimana proses Hias dan Sewa Seserahan? Apakah saya harus datang ke studio?",
+    answer:
+      "Tidak perlu. Setelah pesanan dikonfirmasi, tim Serah.in datang langsung ke alamat Anda sesuai jadwal untuk merangkai dan menghias isi seserahan di tempat. Setelah acara selesai, box dan properti sewa dikembalikan sesuai tanggal pengembalian.",
+  },
+  {
     question: "Apakah kotak seserahan bisa dibeli putus?",
     answer:
       "Tidak. Seluruh box akrilik, nampan kayu, dan properti seserahan di Serah.in hanya tersedia dengan sistem sewa agar kualitas perawatan unit tetap seragam untuk setiap acara.",
+  },
+  {
+    question: "Bagaimana cara menerima link Undangan Digital dan mengajukan revisi?",
+    answer:
+      "Setelah Anda memesan dan mengisi data acara saat checkout, tim admin mengerjakan undangan lalu mengirimkan link website yang sudah jadi langsung ke halaman Detail Pesanan Anda. Jika ada perubahan, Anda bisa mengajukan revisi sesuai kuota paket yang dipilih.",
   },
   {
     question: "Berapa biaya denda jika unit seserahan rusak atau terlambat kembali?",
@@ -183,22 +193,59 @@ export const STUDIO_FAQS: StudioFaqItem[] = [
     answer:
       "Masa aktif hosting undangan digital maksimal 1 tahun (12 bulan) sejak tanggal publikasi atau tanggal acara yang didaftarkan saat checkout.",
   },
+];
+
+export interface OrderStepItem {
+  num: string;
+  title: string;
+  body: string;
+  detail: string;
+}
+
+export const ORDER_STEPS: OrderStepItem[] = [
   {
-    question: "Apakah saya bisa melihat contoh tampilan undangan sebelum mendaftar akun?",
-    answer:
-      "Bisa. Klik tombol Tautan Undangan pada kartu tema di halaman Produk atau kunjungi halaman Galeri untuk membuka pratinjau langsung tanpa harus masuk akun terlebih dahulu.",
+    num: "01",
+    title: "Pilih Paket & Isi Data",
+    body: "Pilih paket hias & sewa seserahan atau tema undangan digital, lalu lengkapi jadwal atau data acara saat checkout.",
+    detail:
+      "Untuk seserahan, isi jadwal hias di lokasi, alamat lengkap, dan tanggal pengembalian. Untuk undangan digital, isi data mempelai, jadwal akad/resepsi, dan tautan Google Maps.",
   },
   {
-    question: "Bisakah saya checkout sebagian produk saja dari keranjang?",
-    answer:
-      "Bisa. Di halaman Keranjang tersedia kotak centang pada tiap produk dan tombol Pilih Semua. Hanya produk yang Anda centang yang masuk ke pesanan, sementara sisa produk tetap tersimpan di keranjang.",
+    num: "02",
+    title: "Proses Sesuai Layanan",
+    body: "Tim datang menghias langsung di lokasi Anda (seserahan), atau admin merakit lalu mengirim link website jadi (undangan digital).",
+    detail:
+      "Semua progres tercatat rapi di Detail Pesanan pada menu Keranjang dan Akun sehingga Anda selalu tahu tahap pengerjaan saat ini.",
+  },
+  {
+    num: "03",
+    title: "Konfirmasi Pesanan Selesai",
+    body: "Setelah admin menyelesaikan seluruh layanan, klik Pesanan Selesai di akun Anda (otomatis selesai dalam 3 hari).",
+    detail:
+      "Untuk undangan digital, ajukan revisi sesuai kuota paket sebelum menutup pesanan. Untuk seserahan, pastikan pengembalian properti tercatat selesai bersama admin.",
   },
 ];
 
+export const SESERAHAN_FLOW_STEPS: string[] = [
+  "Pilih paket hias & sewa seserahan, masukkan keranjang, lalu checkout.",
+  "Isi alamat lengkap lokasi hias, tanggal tim datang menghias (biasanya H-1), dan tanggal pengembalian box.",
+  "Selesaikan pembayaran QRIS dan tunggu admin mengonfirmasi pembayaran.",
+  "Tim Serah.in datang langsung ke lokasi Anda untuk merangkai dan menghias seserahan di tempat.",
+  "Setelah acara dan pengembalian properti beres, admin menandai selesai lalu Anda klik Pesanan Selesai (otomatis selesai dalam 3 hari).",
+];
+
+export const DIGITAL_FLOW_STEPS: string[] = [
+  "Pilih tema dan paket undangan digital (kuota revisi mengikuti pilihan paket).",
+  "Isi lengkap data mempelai, orang tua, jadwal akad/resepsi, alamat acara, dan link Google Maps saat checkout.",
+  "Selesaikan pembayaran QRIS agar admin mulai mengerjakan website undangan Anda.",
+  "Setelah selesai, admin mengirimkan link website undangan jadi dan melayani revisi sesuai kuota paket.",
+  "Jika seluruh isi undangan sudah sesuai, klik Pesanan Selesai (otomatis selesai 3 hari setelah admin menandai selesai).",
+];
+
 export const RENTAL_CHECKLIST: string[] = [
-  "Tanggal mulai sewa atau rencana pengambilan unit (H-1 acara).",
-  "Tanggal pengembalian box dan properti seserahan (wajib diisi).",
-  "Alamat lengkap pengantaran atau keterangan ambil langsung di studio.",
+  "Tanggal jadwal tim datang untuk menghias seserahan di lokasi (biasanya H-1 acara).",
+  "Tanggal pengembalian box dan properti seserahan setelah acara (wajib diisi).",
+  "Alamat lengkap rumah atau lokasi tempat tim datang menghias.",
   "Preferensi warna pita atau nuansa dekor (opsional).",
 ];
 

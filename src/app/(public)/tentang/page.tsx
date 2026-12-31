@@ -6,7 +6,7 @@ import { getBusinessConfig } from "@/lib/supabase/env";
 
 export const metadata: Metadata = {
   title: "Tentang Studio",
-  description: "Mengenal filosofi kurasi sewa seserahan dan layanan undangan digital Serah.in.",
+  description: "Mengenal filosofi kurasi hias dan sewa seserahan dan layanan undangan digital Serah.in.",
 };
 
 const STUDIO_STANDARDS = [
@@ -116,7 +116,7 @@ export default function TentangPage() {
           </div>
           <figcaption>
             <h3 className="font-serif text-lg font-medium text-charcoal sm:text-2xl">
-              Sewa Seserahan
+              Hias dan Sewa Seserahan
             </h3>
             <p className="mt-1 text-xs leading-relaxed text-muted sm:text-sm">
               Koleksi box akrilik dan nampan kayu jati muda dengan pilihan pita sesuai warna acara.
@@ -153,7 +153,7 @@ export default function TentangPage() {
             Diskusikan jadwal acara Anda bersama kami.
           </h2>
           <p className="mt-2 text-sm leading-relaxed text-muted">
-            Tanyakan ketersediaan tanggal sewa seserahan atau penyesuaian tema undangan digital
+            Tanyakan ketersediaan tanggal hias dan sewa seserahan atau penyesuaian tema undangan digital
             melalui WhatsApp sebelum checkout.
           </p>
         </div>

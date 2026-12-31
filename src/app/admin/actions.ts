@@ -5,11 +5,14 @@ import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/auth/guards";
 import {
   canTransitionOrderStatus,
+  deriveOverallOrderStatus,
+  extractOrderServiceLifecycles,
   MAX_PRODUCT_IMAGES,
   normalizeProductImages,
   slugify,
   validateRentalDates,
 } from "@/lib/domain/orders";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import {
   adminReturnUpdateSchema,
@@ -191,6 +194,8 @@ export async function deleteCategoryAction(id: string) {
   revalidatePath("/admin/produk");
   revalidatePath("/admin/log-aktivitas");
   revalidatePath("/produk");
+  revalidatePath("/katalog/seserahan");
+  revalidatePath("/katalog/undangan-digital");
   return { status: "success" as const, message: `Kategori "${cat.name}" berhasil dihapus.` };
 }
 
@@ -700,6 +705,8 @@ export async function toggleProductFeaturedAction(id: string, nextFeatured: bool
   revalidatePath("/admin/produk");
   revalidatePath("/admin/log-aktivitas");
   revalidatePath("/produk");
+  revalidatePath("/katalog/seserahan");
+  revalidatePath("/katalog/undangan-digital");
   if (updated?.slug) revalidatePath(`/produk/${updated.slug}`);
   revalidatePath("/");
   return {
@@ -712,11 +719,12 @@ export async function toggleProductFeaturedAction(id: string, nextFeatured: bool
 
 export async function updateOrderStatusAction(
   orderId: string,
-  nextStatus: OrderStatus
+  nextStatus: OrderStatus,
+  serviceType?: "seserahan" | "undangan_digital"
 ): Promise<AdminActionState> {
   const { user } = await requireAdmin(`/admin/pesanan/${orderId}`);
 
-  const parsed = orderStatusUpdateSchema.safeParse({ orderId, nextStatus });
+  const parsed = orderStatusUpdateSchema.safeParse({ orderId, nextStatus, serviceType });
   if (!parsed.success) {
     return { status: "error", message: "Data status pesanan tidak valid." };
   }
@@ -724,7 +732,7 @@ export async function updateOrderStatusAction(
   const supabase = await createClient();
   const { data: order } = await supabase
     .from("orders")
-    .select("id, order_number, order_status")
+    .select("id, order_number, order_status, updated_at, order_items(id, product_type_snapshot, custom_details)")
     .eq("id", parsed.data.orderId)
     .maybeSingle();
 
@@ -732,17 +740,116 @@ export async function updateOrderStatusAction(
     return { status: "error", message: "Pesanan tidak ditemukan." };
   }
 
-  const currentStatus = order.order_status as OrderStatus;
-  if (!canTransitionOrderStatus(currentStatus, parsed.data.nextStatus)) {
-    return {
-      status: "error",
-      message: `Transisi status dari "${currentStatus}" ke "${parsed.data.nextStatus}" tidak diizinkan.`,
-    };
+  const currentOrderStatus = order.order_status as OrderStatus;
+  const items = Array.isArray(order.order_items) ? order.order_items : [];
+  const lifecycles = extractOrderServiceLifecycles(
+    currentOrderStatus,
+    items,
+    order.updated_at
+  );
+  const presentServices = (["seserahan", "undangan_digital"] as const).filter(
+    (svc) => lifecycles[svc] !== null
+  );
+
+  const requestedService = parsed.data.serviceType;
+  const targetServices =
+    requestedService && lifecycles[requestedService]
+      ? [requestedService]
+      : presentServices;
+
+  if (targetServices.length === 0) {
+    if (!canTransitionOrderStatus(currentOrderStatus, parsed.data.nextStatus)) {
+      return {
+        status: "error",
+        message: `Transisi status dari "${currentOrderStatus}" ke "${parsed.data.nextStatus}" tidak diizinkan.`,
+      };
+    }
+  } else {
+    const anyAllowed = targetServices.some((svc) =>
+      canTransitionOrderStatus(lifecycles[svc]!.status, parsed.data.nextStatus)
+    );
+    if (!anyAllowed) {
+      return {
+        status: "error",
+        message: `Transisi status ke "${parsed.data.nextStatus}" tidak diizinkan untuk tahap saat ini.`,
+      };
+    }
   }
 
-  const { error } = await supabase
+  const nowIso = new Date().toISOString();
+  const db = process.env.SUPABASE_SERVICE_ROLE_KEY ? createAdminClient() : supabase;
+  const targetSet = new Set(targetServices);
+  const nextServiceStatuses: Record<"seserahan" | "undangan_digital", OrderStatus> = {
+    seserahan: lifecycles.seserahan?.status ?? currentOrderStatus,
+    undangan_digital: lifecycles.undangan_digital?.status ?? currentOrderStatus,
+  };
+
+  for (const svc of targetServices) {
+    const prev = lifecycles[svc]!.status;
+    if (canTransitionOrderStatus(prev, parsed.data.nextStatus)) {
+      nextServiceStatuses[svc] = parsed.data.nextStatus;
+    }
+  }
+
+  const updatedStatusesList = presentServices.map((svc) => nextServiceStatuses[svc]);
+  const overallStatus =
+    presentServices.length > 0
+      ? deriveOverallOrderStatus(updatedStatusesList)
+      : parsed.data.nextStatus;
+
+  const allServicesReady =
+    presentServices.length > 0 &&
+    presentServices.every(
+      (svc) => nextServiceStatuses[svc] === "ready" || nextServiceStatuses[svc] === "completed"
+    );
+
+  // Stamp per-service lifecycle on every item so sibling services remain independent.
+  for (const item of items) {
+    const svc: "seserahan" | "undangan_digital" =
+      item.product_type_snapshot === "undangan_digital" ? "undangan_digital" : "seserahan";
+    const prevDetails =
+      item.custom_details && typeof item.custom_details === "object"
+        ? { ...(item.custom_details as Record<string, string | number | boolean | null>) }
+        : {};
+
+    const isTarget = targetSet.has(svc);
+    const shouldStampSibling = !isTarget && !prevDetails.service_status;
+
+    if (!isTarget && !shouldStampSibling) continue;
+
+    prevDetails.service_status = nextServiceStatuses[svc];
+    if (isTarget) {
+      if (parsed.data.nextStatus === "ready") {
+        prevDetails.service_ready_at = nowIso;
+        if (allServicesReady) prevDetails.admin_ready_at = nowIso;
+      } else if (parsed.data.nextStatus === "completed") {
+        prevDetails.service_completed_by = "admin";
+        prevDetails.service_completed_at = nowIso;
+        if (overallStatus === "completed") {
+          prevDetails.completed_by = "admin";
+          prevDetails.completed_at = nowIso;
+        }
+      }
+    }
+
+    const { data: updatedItemRows, error: itemErr } = await db
+      .from("order_items")
+      .update({ custom_details: prevDetails })
+      .eq("id", item.id)
+      .select("id");
+
+    if (itemErr || !updatedItemRows || updatedItemRows.length === 0) {
+      return {
+        status: "error",
+        message:
+          "Gagal memperbarui status layanan. Pastikan SUPABASE_SERVICE_ROLE_KEY aktif di .env.local.",
+      };
+    }
+  }
+
+  const { error } = await db
     .from("orders")
-    .update({ order_status: parsed.data.nextStatus })
+    .update({ order_status: overallStatus })
     .eq("id", order.id);
 
   if (error) {
@@ -750,11 +857,11 @@ export async function updateOrderStatusAction(
   }
 
   if (parsed.data.nextStatus === "confirmed") {
-    await supabase
+    await db
       .from("payments")
       .update({
         payment_status: "paid_demo",
-        paid_at: new Date().toISOString(),
+        paid_at: nowIso,
       })
       .eq("order_id", order.id)
       .in("payment_status", ["unpaid", "pending"]);
@@ -762,8 +869,9 @@ export async function updateOrderStatusAction(
 
   await logAdminAction(user.id, "update_order_status", "order", order.id, {
     order_number: order.order_number,
-    from: currentStatus,
-    to: parsed.data.nextStatus,
+    service_type: requestedService ?? "all",
+    from: currentOrderStatus,
+    to: overallStatus,
   });
 
   revalidatePath("/admin");
@@ -773,7 +881,8 @@ export async function updateOrderStatusAction(
   revalidatePath(`/admin/pesanan/${order.id}`);
   revalidatePath("/akun");
   revalidatePath("/akun/pesanan");
-  revalidatePath(`/akun/pesanan/${order.order_number}`);
+  revalidatePath(`/akun/pesanan/${encodeURIComponent(order.order_number)}`);
+  revalidatePath("/keranjang");
   return { status: "success", message: "Status pesanan berhasil diperbarui." };
 }
 
@@ -820,4 +929,150 @@ export async function confirmPaymentAction(paymentId: string, orderId: string) {
   revalidatePath("/admin/log-aktivitas");
   if (orderId) revalidatePath(`/admin/pesanan/${orderId}`);
   return { status: "success" as const, message: "Pembayaran berhasil ditandai lunas." };
+}
+
+export async function updateOrderInvitationAction(
+  _prev: AdminActionState,
+  formData: FormData
+): Promise<AdminActionState> {
+  const { user } = await requireAdmin("/admin/pesanan");
+  const orderId = String(formData.get("orderId") || "").trim();
+  const liveUrl = String(formData.get("liveUrl") || "").trim();
+  const revisionQuotaRaw = Number(formData.get("revisionQuota") ?? 2);
+  const revisionsUsedRaw = Number(formData.get("revisionsUsed") ?? 0);
+  const adminNote = String(formData.get("adminNote") || "").trim().slice(0, 1000);
+  const clearUserRequest = formData.get("clearUserRequest") === "on";
+
+  if (!orderId) {
+    return { status: "error", message: "ID pesanan tidak valid." };
+  }
+  if (liveUrl && !/^https?:\/\//i.test(liveUrl)) {
+    return {
+      status: "error",
+      message: "Tautan website undangan jadi harus diawali https:// atau http://.",
+    };
+  }
+  if (!Number.isFinite(revisionQuotaRaw) || revisionQuotaRaw < 0 || revisionQuotaRaw > 50) {
+    return { status: "error", message: "Kuota revisi harus antara 0 sampai 50." };
+  }
+  if (!Number.isFinite(revisionsUsedRaw) || revisionsUsedRaw < 0 || revisionsUsedRaw > 50) {
+    return { status: "error", message: "Jumlah revisi terpakai tidak valid." };
+  }
+
+  const supabase = await createClient();
+  const { data: order } = await supabase
+    .from("orders")
+    .select("id, order_number, order_status, updated_at, order_items(id, product_type_snapshot, custom_details)")
+    .eq("id", orderId)
+    .maybeSingle();
+
+  if (!order) {
+    return { status: "error", message: "Pesanan tidak ditemukan." };
+  }
+
+  const items = Array.isArray(order.order_items) ? order.order_items : [];
+  const digitalItems = items.filter((it) => it.product_type_snapshot === "undangan_digital");
+  const seserahanItems = items.filter((it) => it.product_type_snapshot !== "undangan_digital");
+  if (digitalItems.length === 0) {
+    return { status: "error", message: "Pesanan ini tidak memiliki item undangan digital." };
+  }
+
+  const lifecycles = extractOrderServiceLifecycles(
+    order.order_status as OrderStatus,
+    items,
+    order.updated_at
+  );
+  const advanceDigital = Boolean(liveUrl && lifecycles.undangan_digital?.status === "confirmed");
+
+  const quota = Math.round(revisionQuotaRaw);
+  const used = Math.round(revisionsUsedRaw);
+  // order_items only has a SELECT RLS policy in initial migrations, so use service role when available.
+  const db = process.env.SUPABASE_SERVICE_ROLE_KEY ? createAdminClient() : supabase;
+
+  for (const item of digitalItems) {
+    const prevDetails =
+      item.custom_details && typeof item.custom_details === "object"
+        ? { ...(item.custom_details as Record<string, string | number | boolean | null>) }
+        : {};
+
+    if (liveUrl) prevDetails.link_undangan_jadi = liveUrl;
+    else delete prevDetails.link_undangan_jadi;
+
+    prevDetails.kuota_revisi = String(quota);
+    prevDetails.revisi_terpakai = String(used);
+
+    if (adminNote) prevDetails.catatan_undangan_admin = adminNote;
+    else delete prevDetails.catatan_undangan_admin;
+
+    if (clearUserRequest) {
+      delete prevDetails.permintaan_revisi_user;
+      delete prevDetails.waktu_permintaan_revisi;
+    }
+
+    if (advanceDigital) {
+      prevDetails.service_status = "in_progress";
+    }
+
+    const { data: updatedRows, error: updErr } = await db
+      .from("order_items")
+      .update({ custom_details: prevDetails })
+      .eq("id", item.id)
+      .select("id");
+
+    if (updErr) {
+      return {
+        status: "error",
+        message: "Data link & revisi undangan gagal disimpan. Silakan coba lagi.",
+      };
+    }
+
+    if (!updatedRows || updatedRows.length === 0) {
+      return {
+        status: "error",
+        message:
+          "Data link undangan gagal tersimpan ke database (izin update order_items ditolak). Pastikan SUPABASE_SERVICE_ROLE_KEY aktif di .env.local.",
+      };
+    }
+  }
+
+  // Advance only undangan_digital to in_progress while keeping seserahan's own status unchanged.
+  if (advanceDigital) {
+    for (const item of seserahanItems) {
+      const prevDetails =
+        item.custom_details && typeof item.custom_details === "object"
+          ? { ...(item.custom_details as Record<string, string | number | boolean | null>) }
+          : {};
+      if (!prevDetails.service_status && lifecycles.seserahan) {
+        prevDetails.service_status = lifecycles.seserahan.status;
+        await db.from("order_items").update({ custom_details: prevDetails }).eq("id", item.id);
+      }
+    }
+    const nextStatuses: OrderStatus[] = ["in_progress"];
+    if (lifecycles.seserahan) nextStatuses.push(lifecycles.seserahan.status);
+    await db
+      .from("orders")
+      .update({ order_status: deriveOverallOrderStatus(nextStatuses) })
+      .eq("id", order.id);
+  }
+
+  await logAdminAction(user.id, "update_invitation_delivery", "order", order.id, {
+    order_number: order.order_number,
+    live_url: liveUrl || null,
+    revision_quota: quota,
+    revisions_used: used,
+  });
+
+  revalidatePath("/admin");
+  revalidatePath("/admin/pesanan");
+  revalidatePath(`/admin/pesanan/${order.id}`);
+  revalidatePath("/admin/log-aktivitas");
+  revalidatePath(`/akun/pesanan/${encodeURIComponent(order.order_number)}`);
+  revalidatePath("/akun/pesanan");
+  revalidatePath("/keranjang");
+  return {
+    status: "success",
+    message: liveUrl
+      ? "Link website undangan dan kuota revisi berhasil dikirim ke pembeli."
+      : "Data revisi undangan berhasil diperbarui.",
+  };
 }

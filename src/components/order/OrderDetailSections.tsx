@@ -1,13 +1,64 @@
-import { ChevronDown, ExternalLink } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import {
   formatDateId,
   formatRupiah,
+  getOrderProgressIndex,
+  getOrderProgressSteps,
   type OrderDetailSummary,
   type OrderInvitationDetails,
+  type OrderServiceScope,
 } from "@/lib/domain/orders";
-import type { OrderItem } from "@/types/database";
+import type { OrderItem, OrderStatus } from "@/types/database";
 
-export function OrderItemsCard({
+export function OrderProgressStrip({
+  status,
+  scope,
+}: {
+  status: OrderStatus;
+  scope: OrderServiceScope;
+}) {
+  if (status === "cancelled") {
+    return (
+      <p className="text-xs font-medium text-danger-ink">
+        Pesanan ini telah dibatalkan.
+      </p>
+    );
+  }
+
+  const steps = getOrderProgressSteps(scope);
+  const progressIndex = getOrderProgressIndex(status);
+
+  return (
+    <ol aria-label="Progres pesanan" className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+      {steps.map((label, idx) => {
+        const active = idx <= progressIndex;
+        const current = idx === progressIndex;
+        return (
+          <li key={label} className="space-y-1">
+            <div
+              className={`h-1.5 rounded-full transition-colors ${
+                active ? "bg-deep-sage" : "bg-surface-subtle"
+              }`}
+            />
+            <p
+              className={`text-[11px] leading-tight ${
+                current
+                  ? "font-semibold text-charcoal"
+                  : active
+                    ? "font-medium text-deep-sage"
+                    : "text-muted"
+              }`}
+            >
+              {label}
+            </p>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+export function OrderItemsList({
   items,
   total,
   damageFee = 0,
@@ -18,37 +69,25 @@ export function OrderItemsCard({
   damageFee?: number;
   totalLabel?: string;
 }) {
-  const totalUnits = items.reduce((sum, it) => sum + Number(it.quantity || 0), 0);
-
   return (
-    <section className="rounded-[14px] border border-border bg-paper p-5 sm:p-6">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <div>
-          <p className="eyebrow">Rincian Item</p>
-          <h2 className="editorial-heading mt-1 text-2xl">Produk Dipesan</h2>
-        </div>
-        <span className="text-xs text-muted">
-          {items.length} jenis · {totalUnits} unit
-        </span>
-      </div>
-
-      <div className="mt-4 divide-y divide-border">
+    <div className="space-y-4">
+      <div className="divide-y divide-border">
         {items.map((item) => {
           const isDigital = item.product_type_snapshot === "undangan_digital";
           return (
             <div
               key={item.id}
-              className="flex items-start justify-between gap-4 py-3.5 first:pt-1"
+              className="flex items-start justify-between gap-4 py-2.5 first:pt-0 last:pb-0"
             >
               <div className="min-w-0">
                 <p className="font-semibold text-charcoal">{item.product_name_snapshot}</p>
-                <p className="mt-0.5 text-sm text-muted">
-                  {isDigital ? "Undangan Digital" : "Sewa Seserahan"} ·{" "}
+                <p className="mt-0.5 text-xs text-muted">
+                  {isDigital ? "Undangan Digital" : "Hias & Sewa"} ·{" "}
                   {item.variant_name_snapshot} · {item.quantity} x{" "}
                   {formatRupiah(Number(item.unit_price))}
                 </p>
               </div>
-              <p className="shrink-0 font-semibold tabular-nums text-charcoal">
+              <p className="shrink-0 text-sm font-semibold tabular-nums text-charcoal">
                 {formatRupiah(Number(item.line_total))}
               </p>
             </div>
@@ -56,24 +95,24 @@ export function OrderItemsCard({
         })}
       </div>
 
-      <div className="mt-2 flex flex-col gap-1 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 border-t border-border pt-3.5">
         <span className="text-sm font-semibold text-charcoal">{totalLabel}</span>
-        <div className="sm:text-right">
-          <span className="text-xl font-semibold tabular-nums text-charcoal">
+        <div className="text-right">
+          <span className="text-lg font-semibold tabular-nums text-charcoal">
             {formatRupiah(total)}
           </span>
           {damageFee > 0 ? (
-            <p className="mt-0.5 text-xs text-danger-ink tabular-nums">
+            <p className="mt-0.5 text-xs tabular-nums text-danger-ink">
               Denda tercatat: {formatRupiah(damageFee)}
             </p>
           ) : null}
         </div>
       </div>
-    </section>
+    </div>
   );
 }
 
-export function OrderInvitationCard({
+export function OrderInvitationContent({
   invitation,
 }: {
   invitation: OrderInvitationDetails;
@@ -92,11 +131,8 @@ export function OrderInvitationCard({
   const validMapsUrl = /^https?:\/\//i.test(invitation.mapsUrl);
 
   return (
-    <section className="rounded-[14px] border border-border bg-paper p-5 sm:p-6">
-      <p className="eyebrow">Undangan Digital</p>
-      <h2 className="editorial-heading mt-1 text-2xl">Data Mempelai & Acara</h2>
-
-      <dl className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+    <div className="space-y-4 text-sm">
+      <dl className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
         {invitation.groomName || invitation.groomParents ? (
           <div className="min-w-0">
             <dt className="text-xs text-muted">Mempelai Pria</dt>
@@ -104,7 +140,7 @@ export function OrderInvitationCard({
               {invitation.groomName || "Belum diisi"}
             </dd>
             {invitation.groomParents ? (
-              <dd className="mt-0.5 text-sm text-muted">{invitation.groomParents}</dd>
+              <dd className="mt-0.5 text-xs text-muted">{invitation.groomParents}</dd>
             ) : null}
           </div>
         ) : null}
@@ -116,14 +152,14 @@ export function OrderInvitationCard({
               {invitation.brideName || "Belum diisi"}
             </dd>
             {invitation.brideParents ? (
-              <dd className="mt-0.5 text-sm text-muted">{invitation.brideParents}</dd>
+              <dd className="mt-0.5 text-xs text-muted">{invitation.brideParents}</dd>
             ) : null}
           </div>
         ) : null}
       </dl>
 
       {hasSchedule ? (
-        <dl className="mt-5 grid grid-cols-1 gap-4 border-t border-border pt-4 sm:grid-cols-2">
+        <dl className="grid grid-cols-1 gap-3.5 border-t border-border pt-3.5 sm:grid-cols-2">
           {invitation.akadDate || invitation.akadTime ? (
             <div className="min-w-0">
               <dt className="text-xs text-muted">Akad</dt>
@@ -133,7 +169,7 @@ export function OrderInvitationCard({
                 </dd>
               ) : null}
               {invitation.akadTime ? (
-                <dd className="mt-0.5 text-sm text-muted">{invitation.akadTime}</dd>
+                <dd className="mt-0.5 text-xs text-muted">{invitation.akadTime}</dd>
               ) : null}
             </div>
           ) : null}
@@ -147,7 +183,7 @@ export function OrderInvitationCard({
                 </dd>
               ) : null}
               {invitation.resepsiTime ? (
-                <dd className="mt-0.5 text-sm text-muted">{invitation.resepsiTime}</dd>
+                <dd className="mt-0.5 text-xs text-muted">{invitation.resepsiTime}</dd>
               ) : null}
             </div>
           ) : null}
@@ -155,7 +191,7 @@ export function OrderInvitationCard({
           {invitation.eventAddress ? (
             <div className="min-w-0 sm:col-span-2">
               <dt className="text-xs text-muted">Alamat Lokasi</dt>
-              <dd className="mt-0.5 whitespace-pre-line text-sm leading-relaxed text-charcoal">
+              <dd className="mt-0.5 whitespace-pre-line leading-relaxed text-charcoal">
                 {invitation.eventAddress}
               </dd>
               {validMapsUrl ? (
@@ -163,10 +199,10 @@ export function OrderInvitationCard({
                   href={invitation.mapsUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="mt-1.5 inline-flex min-h-[32px] items-center gap-1.5 text-sm font-medium text-deep-sage underline underline-offset-4 hover:opacity-80"
+                  className="mt-1 inline-flex min-h-[32px] items-center gap-1.5 text-xs font-medium text-deep-sage underline underline-offset-4 hover:opacity-80"
                 >
                   Buka Lokasi Google Maps
-                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                  <ExternalLink className="h-3 w-3" aria-hidden="true" />
                 </a>
               ) : null}
             </div>
@@ -178,10 +214,10 @@ export function OrderInvitationCard({
                   href={invitation.mapsUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex min-h-[32px] items-center gap-1.5 text-sm font-medium text-deep-sage underline underline-offset-4 hover:opacity-80"
+                  className="inline-flex min-h-[32px] items-center gap-1.5 text-xs font-medium text-deep-sage underline underline-offset-4 hover:opacity-80"
                 >
                   Buka Lokasi Google Maps
-                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                  <ExternalLink className="h-3 w-3" aria-hidden="true" />
                 </a>
               </dd>
             </div>
@@ -190,11 +226,11 @@ export function OrderInvitationCard({
       ) : null}
 
       {hasExtras ? (
-        <dl className="mt-5 grid grid-cols-1 gap-4 border-t border-border pt-4">
+        <dl className="grid grid-cols-1 gap-3.5 border-t border-border pt-3.5">
           {invitation.loveStory ? (
             <div className="min-w-0">
               <dt className="text-xs text-muted">Teks Pembuka / Kisah</dt>
-              <dd className="mt-0.5 whitespace-pre-line text-sm leading-relaxed text-charcoal">
+              <dd className="mt-0.5 whitespace-pre-line leading-relaxed text-charcoal">
                 {invitation.loveStory}
               </dd>
             </div>
@@ -202,18 +238,18 @@ export function OrderInvitationCard({
           {invitation.giftInfo ? (
             <div className="min-w-0">
               <dt className="text-xs text-muted">Amplop Digital / Rekening</dt>
-              <dd className="mt-0.5 whitespace-pre-line text-sm leading-relaxed text-charcoal">
+              <dd className="mt-0.5 whitespace-pre-line leading-relaxed text-charcoal">
                 {invitation.giftInfo}
               </dd>
             </div>
           ) : null}
         </dl>
       ) : null}
-    </section>
+    </div>
   );
 }
 
-export function OrderExtraDetailsCard({
+export function OrderExtraDetailsList({
   details,
 }: {
   details: OrderDetailSummary["extraDetails"];
@@ -221,35 +257,32 @@ export function OrderExtraDetailsCard({
   if (details.length === 0) return null;
 
   return (
-    <section className="rounded-[14px] border border-border bg-paper p-5 sm:p-6">
-      <h2 className="editorial-heading text-xl">Informasi Tambahan</h2>
-      <dl className="mt-4 grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
-        {details.map((item) => (
-          <div key={item.label} className="min-w-0">
-            <dt className="text-xs text-muted capitalize">{item.label}</dt>
-            <dd className="mt-0.5 break-words font-medium text-charcoal">
-              {item.isUrl ? (
-                <a
-                  href={item.value}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-deep-sage underline underline-offset-4"
-                >
-                  Buka tautan
-                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                </a>
-              ) : (
-                item.value
-              )}
-            </dd>
-          </div>
-        ))}
-      </dl>
-    </section>
+    <dl className="grid grid-cols-1 gap-3.5 border-t border-border pt-4 text-sm sm:grid-cols-2">
+      {details.map((item) => (
+        <div key={item.label} className="min-w-0">
+          <dt className="text-xs text-muted capitalize">{item.label}</dt>
+          <dd className="mt-0.5 break-words font-medium text-charcoal">
+            {item.isUrl ? (
+              <a
+                href={item.value}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-deep-sage underline underline-offset-4"
+              >
+                Buka tautan
+                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+              </a>
+            ) : (
+              item.value
+            )}
+          </dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
-export function OrderTermsDisclosure({
+export function OrderTermsContent({
   terms,
 }: {
   terms: OrderDetailSummary["uniqueTerms"];
@@ -257,26 +290,17 @@ export function OrderTermsDisclosure({
   if (terms.length === 0) return null;
 
   return (
-    <details className="group rounded-[14px] border border-border bg-paper">
-      <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-3 px-5 py-3.5 text-sm font-medium text-charcoal sm:px-6 [&::-webkit-details-marker]:hidden">
-        <span>Lihat ketentuan layanan yang berlaku</span>
-        <ChevronDown
-          className="h-4 w-4 shrink-0 text-muted transition-transform duration-200 group-open:rotate-180"
-          aria-hidden="true"
-        />
-      </summary>
-      <div className="space-y-4 border-t border-border px-5 py-4 sm:px-6">
-        {terms.map((entry) => (
-          <div key={entry.type}>
-            <h3 className="text-xs font-semibold tracking-[0.08em] text-deep-sage uppercase">
-              {entry.label}
-            </h3>
-            <p className="mt-1.5 whitespace-pre-line text-sm leading-relaxed text-muted">
-              {entry.text}
-            </p>
-          </div>
-        ))}
-      </div>
-    </details>
+    <div className="space-y-3 border-t border-border pt-4">
+      {terms.map((entry) => (
+        <div key={entry.type}>
+          <h3 className="text-[11px] font-semibold tracking-[0.08em] text-deep-sage uppercase">
+            {entry.label}
+          </h3>
+          <p className="mt-1 whitespace-pre-line text-xs leading-relaxed text-muted">
+            {entry.text}
+          </p>
+        </div>
+      ))}
+    </div>
   );
 }

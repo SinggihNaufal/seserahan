@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { ChevronDown } from "lucide-react";
 
 const PRODUCT_OPTIONS = [
@@ -11,7 +12,7 @@ const PRODUCT_OPTIONS = [
     href: "/produk",
   },
   {
-    label: "Sewa Seserahan",
+    label: "Hias dan Sewa Seserahan",
     desc: "Box akrilik & nampan kayu",
     href: "/produk?kategori=seserahan",
   },
@@ -25,6 +26,8 @@ const PRODUCT_OPTIONS = [
 export function ProdukNavMenu() {
   const [open, setOpen] = useState(false);
   const wrapperRef = useRef<HTMLDivElement>(null);
+  const pathname = usePathname();
+  const isActive = pathname.startsWith("/produk") || pathname.startsWith("/katalog");
 
   useEffect(() => {
     function handleOutside(event: MouseEvent) {
@@ -56,7 +59,12 @@ export function ProdukNavMenu() {
           onFocus={() => setOpen(true)}
           aria-haspopup="menu"
           aria-expanded={open}
-          className="inline-flex min-h-[44px] items-center gap-1 py-2 text-[11px] font-medium tracking-[0.15em] whitespace-nowrap text-charcoal uppercase transition-colors hover:text-clay"
+          aria-current={isActive ? "page" : undefined}
+          className={`inline-flex min-h-[44px] items-center gap-1 border-b py-2 text-[11px] font-medium tracking-[0.15em] whitespace-nowrap uppercase transition-colors ${
+            isActive
+              ? "border-deep-sage text-deep-sage"
+              : "border-transparent text-charcoal hover:text-clay"
+          }`}
         >
           <span>Produk</span>
           <ChevronDown

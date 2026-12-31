@@ -1,10 +1,10 @@
 # Serah.in
 
-**Serah.in** adalah layanan katalog dan pemesanan kebutuhan pernikahan yang menghadirkan dua layanan utama dalam satu tempat: **sewa seserahan pernikahan** dan **pembuatan undangan digital**.
+**Serah.in** adalah layanan katalog dan pemesanan kebutuhan pernikahan yang menghadirkan dua layanan utama dalam satu tempat: **hias dan sewa seserahan pernikahan** dan **pembuatan undangan digital**.
 
 ## Layanan Utama
 
-- **Sewa Seserahan Pernikahan**: pilihan paket kotak dan dekorasi seserahan khusus sewa (bukan beli putus), lengkap dengan jadwal pengambilan dan pengembalian.
+- **Hias dan Sewa Seserahan Pernikahan**: pilihan paket kotak dan dekorasi seserahan khusus sewa (bukan beli putus), lengkap dengan jadwal pengambilan dan pengembalian.
 - **Undangan Digital**: pilihan tema website undangan siap pakai yang dapat ditinjau terlebih dahulu sebelum dipesan, dengan masa aktif hosting hingga 1 tahun.
 
 ## Pengalaman Pelanggan
@@ -25,7 +25,7 @@
 
 ## Alur Pemesanan
 
-1. Pilih paket sewa seserahan atau tema undangan digital dari katalog.
+1. Pilih paket hias dan sewa seserahan atau tema undangan digital dari katalog.
 2. Tambahkan ke keranjang dan atur jumlah yang diinginkan.
 3. Centang produk yang ingin dipesan, lalu lengkapi data pembeli dan jadwal acara.
 4. Selesaikan pembayaran melalui QRIS.
@@ -33,7 +33,7 @@
 
 ## Ketentuan Singkat
 
-- **Sewa Seserahan**: khusus sewa dengan masa standar 3 hari. Denda kerusakan ringan atau sedang mulai **Rp50.000/unit**, dan keterlambatan pengembalian **Rp25.000/hari/set**.
+- **Hias dan Sewa Seserahan**: khusus sewa dengan masa standar 3 hari. Denda kerusakan ringan atau sedang mulai **Rp50.000/unit**, dan keterlambatan pengembalian **Rp25.000/hari/set**.
 - **Undangan Digital**: masa aktif hosting website maksimal **1 tahun** sejak tanggal publikasi atau acara. Revisi teks mengikuti kuota paket yang dipilih.
 
 Ketentuan lengkap dapat dibaca langsung pada halaman **Ketentuan** di dalam website.

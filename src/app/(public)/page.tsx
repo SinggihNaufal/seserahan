@@ -10,43 +10,32 @@ import {
 } from "@/components/ui/BotanicalAccent";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { getFeaturedProducts } from "@/lib/data/catalog";
+import { getPublicGalleryItems } from "@/lib/data/gallery";
 import {
+  ORDER_STEPS,
   SERVICE_COMPARISON,
   STUDIO_FAQS,
-  STUDIO_GALLERY_ITEMS,
 } from "@/lib/data/studioContent";
 import { getBusinessConfig } from "@/lib/supabase/env";
-
-const ORDER_STEPS = [
-  {
-    num: "01",
-    title: "Pilih Paket",
-    body: "Telusuri koleksi sewa seserahan dan tema undangan digital melalui menu Produk.",
-  },
-  {
-    num: "02",
-    title: "Atur Keranjang & Data",
-    body: "Tentukan jumlah unit, tanggal pengembalian sewa, serta data lengkap undangan.",
-  },
-  {
-    num: "03",
-    title: "Konfirmasi & Pantau",
-    body: "Selesaikan pembayaran QRIS lalu pantau status pesanan langsung dari akun Anda.",
-  },
-];
 
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
-  const { configured, error, products } = await getFeaturedProducts(6);
+  const [{ configured, error, products }, { items: galleryItems }] = await Promise.all([
+    getFeaturedProducts(6),
+    getPublicGalleryItems(),
+  ]);
   const { name, whatsappNumber } = getBusinessConfig();
   const waHref = `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(
-    `Halo ${name}, saya ingin berkonsultasi mengenai sewa seserahan atau undangan digital.`
+    `Halo ${name}, saya ingin berkonsultasi mengenai hias dan sewa seserahan atau undangan digital.`
   )}`;
 
-  const lookbookFeature = STUDIO_GALLERY_ITEMS[0];
-  const lookbookWide = STUDIO_GALLERY_ITEMS[5];
-  const lookbookPair = [STUDIO_GALLERY_ITEMS[2], STUDIO_GALLERY_ITEMS[3]];
+  const lookbookFeature = galleryItems[0];
+  const lookbookWide =
+    galleryItems.find((item) => item.category === "undangan_digital") ?? galleryItems[1];
+  const lookbookPair = galleryItems
+    .filter((item) => item.id !== lookbookFeature?.id && item.id !== lookbookWide?.id)
+    .slice(0, 2);
 
   return (
     <>
@@ -125,6 +114,7 @@ export default async function HomePage() {
             </div>
           </div>
 
+          {lookbookFeature ? (
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.08fr_0.92fr]">
             <figure className="group flex flex-col">
               <Link
@@ -155,6 +145,7 @@ export default async function HomePage() {
             </figure>
 
             <div className="flex flex-col gap-5">
+              {lookbookWide ? (
               <figure className="group flex flex-col">
                 <Link
                   href="/galeri?kategori=undangan-digital"
@@ -177,6 +168,7 @@ export default async function HomePage() {
                   </h3>
                 </figcaption>
               </figure>
+              ) : null}
 
               <div className="grid grid-cols-2 gap-3 sm:gap-5">
                 {lookbookPair.map((item) => (
@@ -206,6 +198,12 @@ export default async function HomePage() {
               </div>
             </div>
           </div>
+          ) : (
+            <EmptyState
+              title="Belum ada foto galeri aktif"
+              description="Tambahkan atau aktifkan foto melalui menu Detail Material & Suasana di panel admin."
+            />
+          )}
         </div>
       </section>
 
@@ -307,9 +305,14 @@ export default async function HomePage() {
                 Tiga langkah menuju hari istimewa.
               </h2>
             </div>
-            <p className="max-w-[380px] text-sm leading-relaxed text-muted">
-              Proses pemesanan dirancang ringkas agar Anda bisa fokus menyiapkan acara.
-            </p>
+            <div className="flex flex-col items-start gap-2 md:items-end">
+              <p className="max-w-[380px] text-sm leading-relaxed text-muted md:text-right">
+                Proses pemesanan dirancang ringkas agar Anda bisa fokus menyiapkan acara.
+              </p>
+              <Link href="/cara-pesan" className="editorial-underline min-h-[36px] text-deep-sage">
+                Panduan lengkap ↗
+              </Link>
+            </div>
           </div>
 
           <ol className="grid grid-cols-1 gap-5 md:grid-cols-3">
@@ -345,7 +348,7 @@ export default async function HomePage() {
                 Hal yang sering ditanyakan.
               </h2>
               <p className="mt-3 max-w-sm text-sm leading-relaxed text-muted">
-                Jawaban singkat seputar sewa seserahan, denda kerusakan, hosting undangan digital,
+                Jawaban singkat seputar hias dan sewa seserahan, denda kerusakan, hosting undangan digital,
                 dan cara checkout keranjang.
               </p>
               <Link
@@ -398,7 +401,7 @@ export default async function HomePage() {
           Let&apos;s make your special day feel like you.
         </h2>
         <p className="mt-3 text-[13px] text-[#e0e4da]">
-          Temukan koleksi sewa seserahan dan undangan digital yang paling sesuai dengan cerita Anda.
+          Temukan koleksi hias dan sewa seserahan dan undangan digital yang paling sesuai dengan cerita Anda.
         </p>
         <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
           <Link

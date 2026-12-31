@@ -111,7 +111,7 @@ export const cartCheckoutSchema = z
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ["shippingAddress"],
-          message: "Alamat pengantaran atau rencana pengambilan wajib diisi untuk sewa seserahan.",
+          message: "Alamat pengantaran atau rencana pengambilan wajib diisi untuk hias dan sewa seserahan.",
         });
       }
     }
@@ -262,6 +262,7 @@ export const orderStatusUpdateSchema = z.object({
     "completed",
     "cancelled",
   ]),
+  serviceType: z.enum(["seserahan", "undangan_digital"]).optional(),
 });
 
 export const adminReturnUpdateSchema = z.object({

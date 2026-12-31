@@ -1,13 +1,19 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth/guards";
+import { syncAutoCompletedOrders } from "@/lib/data/autoComplete";
 import { createClient } from "@/lib/supabase/server";
 import {
   buildDashboardAudit,
   isPaymentSettled,
   type DashboardOrderInput,
 } from "@/lib/domain/analytics";
-import { formatDateId, formatRupiah } from "@/lib/domain/orders";
+import {
+  extractOrderServiceLifecycles,
+  formatDateId,
+  formatRupiah,
+  getOrderServiceScopeFromItems,
+} from "@/lib/domain/orders";
 import { AuditCharts } from "@/components/admin/AuditCharts";
 import { Sparkline } from "@/components/admin/Sparkline";
 import {
@@ -33,6 +39,13 @@ export default async function AdminDashboardPage() {
     customer_name: string;
     customer_phone: string;
     return_date?: string | null;
+    updated_at?: string | null;
+    order_items?: {
+      id?: string;
+      quantity?: number;
+      product_type_snapshot?: string | null;
+      custom_details?: Record<string, string | number | boolean | null> | null;
+    }[] | null;
     payments?: { payment_status?: string; is_demo?: boolean; amount?: number }[] | null;
   })[] = [];
 
@@ -40,7 +53,7 @@ export default async function AdminDashboardPage() {
     supabase
       .from("orders")
       .select(
-        "id, user_id, order_number, customer_name, customer_email, customer_phone, total, order_status, return_date, created_at, order_items(quantity, product_type_snapshot), payments(payment_status, is_demo, amount)"
+        "id, user_id, order_number, customer_name, customer_email, customer_phone, total, order_status, return_date, created_at, updated_at, order_items(id, quantity, product_type_snapshot, custom_details), payments(payment_status, is_demo, amount)"
       )
       .order("created_at", { ascending: false }),
     supabase
@@ -59,7 +72,7 @@ export default async function AdminDashboardPage() {
       .order("created_at", { ascending: false });
     allOrders = fallbackRes.data ?? [];
   } else {
-    allOrders = primaryRes.data ?? [];
+    allOrders = await syncAutoCompletedOrders(primaryRes.data ?? []);
   }
 
   const registeredBuyers = buyersRes.count ?? 0;
@@ -224,6 +237,15 @@ export default async function AdminDashboardPage() {
                       const payment = Array.isArray(order.payments) ? order.payments[0] : null;
                       const items = Array.isArray(order.order_items) ? order.order_items : [];
                       const units = items.reduce((sum, it) => sum + Number(it.quantity || 0), 0);
+                      const scope = getOrderServiceScopeFromItems(items);
+                      const lifecycles = extractOrderServiceLifecycles(
+                        order.order_status as OrderStatus,
+                        items,
+                        order.updated_at
+                      );
+                      const isMixedRow = Boolean(
+                        lifecycles.undangan_digital && lifecycles.seserahan
+                      );
                       return (
                         <tr key={order.id} className="hover:bg-ivory/60">
                           <td className="px-5 py-3.5 font-medium">
@@ -244,7 +266,33 @@ export default async function AdminDashboardPage() {
                           <td className="px-5 py-3.5 text-muted">{units} unit</td>
                           <td className="px-5 py-3.5">
                             <div className="flex flex-col items-start gap-1">
-                              <OrderStatusBadge status={order.order_status as OrderStatus} />
+                              {isMixedRow && lifecycles.undangan_digital && lifecycles.seserahan ? (
+                                <>
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className="text-[10px] font-medium text-muted uppercase">
+                                      Undangan:
+                                    </span>
+                                    <OrderStatusBadge
+                                      status={lifecycles.undangan_digital.status}
+                                      scope="undangan_digital"
+                                    />
+                                  </div>
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className="text-[10px] font-medium text-muted uppercase">
+                                      Seserahan:
+                                    </span>
+                                    <OrderStatusBadge
+                                      status={lifecycles.seserahan.status}
+                                      scope="seserahan"
+                                    />
+                                  </div>
+                                </>
+                              ) : (
+                                <OrderStatusBadge
+                                  status={order.order_status as OrderStatus}
+                                  scope={scope}
+                                />
+                              )}
                               <PaymentStatusBadge
                                 status={(payment?.payment_status ?? "unpaid") as PaymentStatus}
                                 isDemo={Boolean(payment?.is_demo)}
@@ -265,6 +313,16 @@ export default async function AdminDashboardPage() {
             <div className="space-y-3 md:hidden">
               {recent.map((order) => {
                 const payment = Array.isArray(order.payments) ? order.payments[0] : null;
+                const items = Array.isArray(order.order_items) ? order.order_items : [];
+                const scope = getOrderServiceScopeFromItems(items);
+                const lifecycles = extractOrderServiceLifecycles(
+                  order.order_status as OrderStatus,
+                  items,
+                  order.updated_at
+                );
+                const isMixedRow = Boolean(
+                  lifecycles.undangan_digital && lifecycles.seserahan
+                );
                 return (
                   <Link
                     key={order.id}
@@ -279,8 +337,30 @@ export default async function AdminDashboardPage() {
                     </div>
                     <p className="text-sm font-medium text-charcoal">{order.customer_name}</p>
                     <p className="text-xs text-muted">{order.customer_phone}</p>
-                    <div className="flex flex-wrap gap-2 pt-1">
-                      <OrderStatusBadge status={order.order_status as OrderStatus} />
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      {isMixedRow && lifecycles.undangan_digital && lifecycles.seserahan ? (
+                        <>
+                          <span className="text-[10px] font-medium text-muted uppercase">
+                            Undangan:
+                          </span>
+                          <OrderStatusBadge
+                            status={lifecycles.undangan_digital.status}
+                            scope="undangan_digital"
+                          />
+                          <span className="text-[10px] font-medium text-muted uppercase">
+                            Seserahan:
+                          </span>
+                          <OrderStatusBadge
+                            status={lifecycles.seserahan.status}
+                            scope="seserahan"
+                          />
+                        </>
+                      ) : (
+                        <OrderStatusBadge
+                          status={order.order_status as OrderStatus}
+                          scope={scope}
+                        />
+                      )}
                       <PaymentStatusBadge
                         status={(payment?.payment_status ?? "unpaid") as PaymentStatus}
                         isDemo={Boolean(payment?.is_demo)}

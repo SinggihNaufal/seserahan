@@ -178,7 +178,7 @@ begin
   end if;
 
   if v_has_rental and p_return_date is null then
-    raise exception 'Tanggal pengembalian wajib diisi untuk pesanan sewa seserahan';
+    raise exception 'Tanggal pengembalian wajib diisi untuk pesanan hias dan sewa seserahan';
   end if;
 
   if p_rental_start_date is not null and p_return_date is not null and p_return_date < p_rental_start_date then

@@ -279,7 +279,7 @@ export function AuthForm({
                 aria-invalid={Boolean(state.fieldErrors?.agreePolicy)}
               />
               <span className="leading-snug text-muted">
-                Saya menyetujui ketentuan sewa seserahan dan layanan undangan digital yang berlaku.
+                Saya menyetujui ketentuan hias dan sewa seserahan dan layanan undangan digital yang berlaku.
               </span>
             </label>
             {state.fieldErrors?.agreePolicy ? (

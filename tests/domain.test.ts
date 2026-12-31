@@ -10,14 +10,25 @@ import {
   buildDemoQrisPayload,
   calculateLineTotal,
   canTransitionOrderStatus,
+  deriveOverallOrderStatus,
   extractOrderDetailSummary,
+  extractOrderServiceLifecycles,
   filterSelectedCartItems,
   formatDateId,
   formatRupiah,
+  getDefaultRevisionQuota,
+  getDigitalDeliveryStatus,
   getInvitationPreviewHref,
+  getOrderAutoCompleteInfo,
+  getOrderProgressIndex,
+  getOrderProgressSteps,
+  getOrderServiceScope,
+  getOrderServiceScopeFromItems,
+  getOrderStatusLabel,
   getProductTerms,
   MAX_PRODUCT_IMAGES,
   normalizeProductImages,
+  resolveActiveOrderScope,
   slugify,
   summarizeCart,
   validateRentalDates,
@@ -390,9 +401,80 @@ test("extractOrderDetailSummary deduplicates invitation details, counters, and t
   ]);
   assert.deepEqual(
     summary.uniqueTerms.map((t) => t.label),
-    ["Ketentuan Sewa Seserahan", "Ketentuan Undangan Digital"]
+    ["Ketentuan Hias dan Sewa Seserahan", "Ketentuan Undangan Digital"]
   );
   assert.equal(formatDateId("2027-01-11"), "11 Januari 2027");
+});
+
+test("getDefaultRevisionQuota and invitationDelivery parsing work cleanly", () => {
+  assert.equal(getDefaultRevisionQuota("Paket Hemat"), 2);
+  assert.equal(getDefaultRevisionQuota("Paket Lengkap"), 5);
+  assert.equal(getDefaultRevisionQuota("Paket Eksklusif"), 10);
+  assert.equal(getDefaultRevisionQuota(""), 2);
+
+  const summary = extractOrderDetailSummary([
+    {
+      quantity: 1,
+      product_type_snapshot: "undangan_digital",
+      variant_name_snapshot: "Paket Lengkap",
+      terms_snapshot: "Hosting maks 1 tahun",
+      custom_details: {
+        mempelai_pria: "Rafi",
+        link_undangan_jadi: "https://undangan.serah.in/nadia-rafi",
+        kuota_revisi: "5",
+        revisi_terpakai: "1",
+        catatan_undangan_admin: "Cek jadwal akad",
+        permintaan_revisi_user: "Ubah jam resepsi ke 11.30",
+        waktu_permintaan_revisi: "2026-12-31T10:00:00Z",
+      },
+    },
+  ]);
+
+  assert.equal(summary.invitationDelivery.liveUrl, "https://undangan.serah.in/nadia-rafi");
+  assert.equal(summary.invitationDelivery.revisionQuota, 5);
+  assert.equal(summary.invitationDelivery.revisionsUsed, 1);
+  assert.equal(summary.invitationDelivery.adminNote, "Cek jadwal akad");
+  assert.equal(summary.invitationDelivery.userRevisionRequest, "Ubah jam resepsi ke 11.30");
+  assert.equal(summary.extraDetails.length, 0);
+});
+
+test("getOrderAutoCompleteInfo computes 3-day deadline and expiration cleanly", () => {
+  const readyAt = "2026-12-28T10:00:00.000Z";
+  assert.equal(getOrderAutoCompleteInfo("in_progress", readyAt), null);
+  assert.equal(getOrderAutoCompleteInfo("ready", ""), null);
+
+  const active = getOrderAutoCompleteInfo(
+    "ready",
+    readyAt,
+    new Date("2026-12-29T04:00:00.000Z")
+  );
+  assert.ok(active);
+  assert.equal(active.isExpired, false);
+  assert.equal(active.remainingLabel, "2 hari 6 jam lagi");
+
+  const expired = getOrderAutoCompleteInfo(
+    "ready",
+    readyAt,
+    new Date("2026-12-31T10:00:00.000Z")
+  );
+  assert.ok(expired);
+  assert.equal(expired.isExpired, true);
+
+  const summary = extractOrderDetailSummary([
+    {
+      quantity: 1,
+      product_type_snapshot: "seserahan",
+      terms_snapshot: "",
+      custom_details: {
+        admin_ready_at: readyAt,
+        completed_by: "auto_3_days",
+        completed_at: "2026-12-31T10:05:00.000Z",
+      },
+    },
+  ]);
+  assert.equal(summary.lifecycle.adminReadyAt, readyAt);
+  assert.equal(summary.lifecycle.completedBy, "auto_3_days");
+  assert.equal(summary.extraDetails.length, 0);
 });
 
 test("buildDashboardAudit computes 6-month trend, repeat buyers, service mix, and settlement rate", () => {
@@ -502,4 +584,166 @@ test("buildSparklineGeometry handles normal, single, zero, and empty series", ()
   const normal = buildSparklineGeometry([1, 4, 2, 5], 100, 40, 4, 4);
   assert.equal(normal.points.length, 4);
   assert.ok(normal.points[3].y < normal.points[0].y);
+});
+
+test("order service scope differentiates progress steps and status labels consistently", () => {
+  assert.equal(getOrderServiceScope(true, false), "seserahan");
+  assert.equal(getOrderServiceScope(false, true), "undangan_digital");
+  assert.equal(getOrderServiceScope(true, true), "mixed");
+  assert.equal(getOrderServiceScopeFromItems(undefined), undefined);
+  assert.equal(getOrderServiceScopeFromItems([]), undefined);
+  assert.equal(
+    getOrderServiceScopeFromItems([{ product_type_snapshot: "undangan_digital" }]),
+    "undangan_digital"
+  );
+  assert.equal(
+    getOrderServiceScopeFromItems([
+      { product_type_snapshot: "seserahan" },
+      { product_type_snapshot: "undangan_digital" },
+    ]),
+    "mixed"
+  );
+  assert.equal(
+    getOrderServiceScopeFromItems([{ product_type_snapshot: null }]),
+    undefined
+  );
+
+  assert.deepEqual(getOrderProgressSteps("seserahan"), [
+    "Bayar",
+    "Jadwal Dikonfirmasi",
+    "Hias di Lokasi",
+    "Konfirmasi Pembeli",
+    "Selesai",
+  ]);
+  assert.deepEqual(getOrderProgressSteps("undangan_digital"), [
+    "Bayar",
+    "Data Diterima",
+    "Pembuatan & Revisi",
+    "Link Jadi & Konfirmasi",
+    "Selesai",
+  ]);
+  assert.deepEqual(getOrderProgressSteps("mixed"), [
+    "Bayar",
+    "Dikonfirmasi",
+    "Hias & Pembuatan",
+    "Konfirmasi Pembeli",
+    "Selesai",
+  ]);
+
+  assert.equal(getOrderStatusLabel("confirmed", "seserahan"), "Jadwal Dikonfirmasi");
+  assert.equal(getOrderStatusLabel("in_progress", "seserahan"), "Hias di Lokasi");
+  assert.equal(
+    getOrderStatusLabel("ready", "seserahan"),
+    "Menunggu Konfirmasi Pembeli"
+  );
+
+  assert.equal(getOrderStatusLabel("confirmed", "undangan_digital"), "Data Diterima");
+  assert.equal(
+    getOrderStatusLabel("in_progress", "undangan_digital"),
+    "Pembuatan & Revisi"
+  );
+  assert.equal(
+    getOrderStatusLabel("ready", "undangan_digital"),
+    "Link Jadi · Konfirmasi Pembeli"
+  );
+
+  assert.equal(getOrderStatusLabel("in_progress", "mixed"), "Sedang Diproses");
+  assert.equal(getOrderStatusLabel("completed", "undangan_digital"), "Selesai");
+  assert.equal(getOrderStatusLabel("pending_payment", "seserahan"), "Menunggu Pembayaran");
+
+  assert.equal(getOrderProgressIndex("pending_payment"), 0);
+  assert.equal(getOrderProgressIndex("payment_submitted"), 0);
+  assert.equal(getOrderProgressIndex("confirmed"), 1);
+  assert.equal(getOrderProgressIndex("in_progress"), 2);
+  assert.equal(getOrderProgressIndex("ready"), 3);
+  assert.equal(getOrderProgressIndex("completed"), 4);
+  assert.equal(getOrderProgressIndex("cancelled"), -1);
+
+  assert.deepEqual(
+    getDigitalDeliveryStatus({ liveUrl: "", userRevisionRequest: "" }),
+    { label: "Menunggu Link", tone: "warning" }
+  );
+  assert.deepEqual(
+    getDigitalDeliveryStatus({
+      liveUrl: "https://seserahan-eta.vercel.app/",
+      userRevisionRequest: "",
+    }),
+    { label: "Link Website Siap", tone: "success" }
+  );
+  assert.deepEqual(
+    getDigitalDeliveryStatus({
+      liveUrl: "https://seserahan-eta.vercel.app/",
+      userRevisionRequest: "Ubah jam akad",
+    }),
+    { label: "Permintaan Revisi", tone: "warning" }
+  );
+
+  assert.equal(resolveActiveOrderScope("undangan", "mixed"), "undangan_digital");
+  assert.equal(resolveActiveOrderScope("link-undangan", "mixed"), "undangan_digital");
+  assert.equal(resolveActiveOrderScope("seserahan", "mixed"), "seserahan");
+  assert.equal(resolveActiveOrderScope("sewa", "mixed"), "seserahan");
+  assert.equal(resolveActiveOrderScope("produk", "mixed"), "mixed");
+  assert.equal(resolveActiveOrderScope("status", "mixed"), "mixed");
+  assert.equal(resolveActiveOrderScope("undangan", "seserahan"), "seserahan");
+  assert.equal(resolveActiveOrderScope("seserahan", "undangan_digital"), "undangan_digital");
+});
+
+test("extractOrderServiceLifecycles and deriveOverallOrderStatus keep categories independent", () => {
+  const mixed = extractOrderServiceLifecycles("in_progress", [
+    {
+      product_type_snapshot: "undangan_digital",
+      custom_details: {
+        service_status: "completed",
+        service_completed_by: "customer",
+        service_completed_at: "2026-12-31T11:00:00Z",
+      },
+    },
+    {
+      product_type_snapshot: "seserahan",
+      custom_details: {
+        service_status: "in_progress",
+      },
+    },
+  ]);
+
+  assert.equal(mixed.undangan_digital?.status, "completed");
+  assert.equal(mixed.undangan_digital?.completedBy, "customer");
+  assert.equal(mixed.seserahan?.status, "in_progress");
+
+  const legacyFallback = extractOrderServiceLifecycles(
+    "ready",
+    [
+      { product_type_snapshot: "undangan_digital", custom_details: {} },
+      { product_type_snapshot: "seserahan", custom_details: {} },
+    ],
+    "2026-12-28T08:00:00Z"
+  );
+  assert.equal(legacyFallback.undangan_digital?.status, "ready");
+  assert.equal(legacyFallback.undangan_digital?.readyAt, "2026-12-28T08:00:00Z");
+  assert.equal(legacyFallback.seserahan?.status, "ready");
+
+  const summary = extractOrderDetailSummary([
+    {
+      quantity: 1,
+      product_type_snapshot: "undangan_digital",
+      terms_snapshot: "",
+      custom_details: {
+        service_status: "ready",
+        service_ready_at: "2026-12-30T10:00:00Z",
+        service_completed_by: "admin",
+        service_completed_at: "2026-12-31T10:00:00Z",
+      },
+    },
+  ]);
+  assert.equal(summary.extraDetails.length, 0);
+
+  assert.equal(deriveOverallOrderStatus([]), "pending_payment");
+  assert.equal(deriveOverallOrderStatus(["cancelled", "cancelled"]), "cancelled");
+  assert.equal(deriveOverallOrderStatus(["completed", "completed"]), "completed");
+  assert.equal(deriveOverallOrderStatus(["completed", "cancelled"]), "completed");
+  assert.equal(deriveOverallOrderStatus(["completed", "in_progress"]), "in_progress");
+  assert.equal(deriveOverallOrderStatus(["completed", "ready"]), "ready");
+  assert.equal(deriveOverallOrderStatus(["confirmed", "pending_payment"]), "pending_payment");
+  assert.equal(deriveOverallOrderStatus(["confirmed", "confirmed"]), "confirmed");
+  assert.equal(deriveOverallOrderStatus(["confirmed", "in_progress"]), "in_progress");
 });

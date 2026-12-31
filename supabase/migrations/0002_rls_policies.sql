@@ -167,6 +167,12 @@ create policy "order_items_select_own_or_admin"
     )
   );
 
+drop policy if exists "order_items_admin_update" on public.order_items;
+create policy "order_items_admin_update"
+  on public.order_items for update
+  using (public.is_admin())
+  with check (public.is_admin());
+
 -- payments: demo simulation writes through a guarded server action.
 drop policy if exists "payments_select_own_or_admin" on public.payments;
 create policy "payments_select_own_or_admin"

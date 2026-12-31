@@ -90,7 +90,7 @@ export function AuditCharts({ audit }: { audit: DashboardAudit }) {
               <div
                 className="h-full bg-deep-sage"
                 style={{ width: `${audit.serviceMix.seserahanPercent}%` }}
-                title={`Sewa Seserahan: ${audit.serviceMix.seserahanUnits} unit`}
+                title={`Hias dan Sewa Seserahan: ${audit.serviceMix.seserahanUnits} unit`}
               />
             ) : null}
             {audit.serviceMix.digitalPercent > 0 ? (

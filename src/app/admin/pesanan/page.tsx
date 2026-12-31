@@ -1,13 +1,20 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth/guards";
+import { syncAutoCompletedOrders } from "@/lib/data/autoComplete";
 import { createClient } from "@/lib/supabase/server";
 import {
+  extractOrderDetailSummary,
+  extractOrderServiceLifecycles,
   formatDateId,
   formatRupiah,
+  getDigitalDeliveryStatus,
+  getOrderServiceScopeFromItems,
+  getOrderStatusLabel,
   ORDER_STATUS_LABELS,
 } from "@/lib/domain/orders";
 import {
+  DigitalDeliveryBadge,
   OrderStatusBadge,
   PaymentStatusBadge,
   ReturnStatusBadge,
@@ -52,18 +59,24 @@ export default async function AdminOrdersPage({
     return_status?: string | null;
     damage_fee?: number | null;
     created_at: string;
-    order_items?: { quantity?: number; product_type_snapshot?: string }[] | null;
+    updated_at?: string | null;
+    order_items?: {
+      id?: string;
+      quantity?: number;
+      product_type_snapshot?: string;
+      custom_details?: Record<string, string | number | boolean | null> | null;
+    }[] | null;
     payments?: { payment_status?: string; is_demo?: boolean }[] | null;
   }[] = [];
 
   let query = supabase
     .from("orders")
     .select(
-      "id, order_number, customer_name, customer_email, customer_phone, total, order_status, rental_start_date, return_date, return_status, damage_fee, created_at, order_items(quantity, product_type_snapshot), payments(payment_status, is_demo)"
+      "id, order_number, customer_name, customer_email, customer_phone, total, order_status, rental_start_date, return_date, return_status, damage_fee, created_at, updated_at, order_items(id, quantity, product_type_snapshot, custom_details), payments(payment_status, is_demo)"
     )
     .order("created_at", { ascending: false });
 
-  if (status) query = query.eq("order_status", status);
+  if (status && !tipe) query = query.eq("order_status", status);
   if (q) {
     query = query.or(
       `order_number.ilike.%${escapedQ}%,customer_name.ilike.%${escapedQ}%,customer_email.ilike.%${escapedQ}%`
@@ -94,15 +107,25 @@ export default async function AdminOrdersPage({
     const fallbackRes = await fallbackQuery;
     rawList = fallbackRes.data ?? [];
   } else {
-    rawList = primaryRes.data ?? [];
+    rawList = await syncAutoCompletedOrders(primaryRes.data ?? []);
   }
 
-  const list = tipe && !migrationWarning
-    ? rawList.filter((order) => {
-        const items = Array.isArray(order.order_items) ? order.order_items : [];
-        return items.some((it) => it.product_type_snapshot === tipe);
-      })
-    : rawList;
+  const list = rawList.filter((order) => {
+    if (migrationWarning) return true;
+    const items = Array.isArray(order.order_items) ? order.order_items : [];
+    const lifecycles = extractOrderServiceLifecycles(
+      order.order_status as OrderStatus,
+      items,
+      order.updated_at
+    );
+    if (tipe) {
+      if (!lifecycles[tipe]) return false;
+      if (status && lifecycles[tipe]!.status !== status) return false;
+    } else if (status && order.order_status !== status) {
+      return false;
+    }
+    return true;
+  });
 
   function buildOrderTabHref(nextTipe: string) {
     const p = new URLSearchParams();
@@ -137,7 +160,7 @@ export default async function AdminOrdersPage({
             { key: "", label: `Semua (${rawList.length})`, href: buildOrderTabHref("") },
             {
               key: "seserahan",
-              label: "Sewa Seserahan",
+              label: "Hias dan Sewa Seserahan",
               href: buildOrderTabHref("seserahan"),
             },
             {
@@ -190,9 +213,9 @@ export default async function AdminOrdersPage({
           </label>
           <select id="ord-status" name="status" defaultValue={status} className="form-field">
             <option value="">Semua status</option>
-            {Object.entries(ORDER_STATUS_LABELS).map(([key, label]) => (
+            {(Object.keys(ORDER_STATUS_LABELS) as OrderStatus[]).map((key) => (
               <option key={key} value={key}>
-                {label}
+                {getOrderStatusLabel(key, tipe || undefined)}
               </option>
             ))}
           </select>
@@ -231,7 +254,13 @@ export default async function AdminOrdersPage({
                     <th className="px-5 py-3">Order</th>
                     <th className="px-5 py-3">Data Pembeli</th>
                     <th className="px-5 py-3">Total Item</th>
-                    <th className="px-5 py-3">Tgl Kembali</th>
+                    <th className="px-5 py-3">
+                      {tipe === "undangan_digital"
+                        ? "Status Undangan"
+                        : tipe === "seserahan"
+                          ? "Tgl Kembali"
+                          : "Layanan"}
+                    </th>
                     <th className="px-5 py-3">Status</th>
                     <th className="px-5 py-3 text-right">Total</th>
                   </tr>
@@ -241,6 +270,37 @@ export default async function AdminOrdersPage({
                     const payment = Array.isArray(order.payments) ? order.payments[0] : null;
                     const items = Array.isArray(order.order_items) ? order.order_items : [];
                     const units = items.reduce((sum, it) => sum + Number(it.quantity || 0), 0);
+                    const detail = extractOrderDetailSummary(
+                      items.map((it) => ({
+                        quantity: Number(it.quantity || 0),
+                        product_type_snapshot:
+                          it.product_type_snapshot === "undangan_digital"
+                            ? "undangan_digital"
+                            : "seserahan",
+                        terms_snapshot: "",
+                        custom_details: it.custom_details ?? {},
+                      }))
+                    );
+                    const digitalStatus = getDigitalDeliveryStatus(detail.invitationDelivery);
+                    const lifecycles = extractOrderServiceLifecycles(
+                      order.order_status as OrderStatus,
+                      items,
+                      order.updated_at
+                    );
+                    const isMixedRow =
+                      !tipe && Boolean(lifecycles.undangan_digital && lifecycles.seserahan);
+                    const scope =
+                      tipe === "undangan_digital"
+                        ? "undangan_digital"
+                        : tipe === "seserahan"
+                          ? "seserahan"
+                          : getOrderServiceScopeFromItems(items);
+                    const focusedStatus =
+                      tipe === "undangan_digital" && lifecycles.undangan_digital
+                        ? lifecycles.undangan_digital.status
+                        : tipe === "seserahan" && lifecycles.seserahan
+                          ? lifecycles.seserahan.status
+                          : (order.order_status as OrderStatus);
                     return (
                       <tr key={order.id} className="hover:bg-ivory/60">
                         <td className="px-5 py-3.5 font-medium">
@@ -261,22 +321,76 @@ export default async function AdminOrdersPage({
                           {items.length} produk ({units} unit)
                         </td>
                         <td className="px-5 py-3.5">
-                          {order.return_date ? (
-                            <div className="space-y-1">
-                              <p className="text-xs font-medium text-charcoal">
-                                {formatDateId(order.return_date)}
-                              </p>
+                          {tipe === "undangan_digital" ? (
+                            <DigitalDeliveryBadge status={digitalStatus} />
+                          ) : tipe === "seserahan" ? (
+                            order.return_date ? (
+                              <div className="space-y-1">
+                                <p className="text-xs font-medium text-charcoal">
+                                  {formatDateId(order.return_date)}
+                                </p>
+                                <ReturnStatusBadge
+                                  status={(order.return_status || "scheduled") as ReturnStatus}
+                                />
+                              </div>
+                            ) : (
                               <ReturnStatusBadge
                                 status={(order.return_status || "scheduled") as ReturnStatus}
                               />
-                            </div>
+                            )
                           ) : (
-                            <span className="text-xs text-muted">Non-sewa</span>
+                            <div className="flex flex-col items-start gap-1.5">
+                              {detail.hasDigital ? (
+                                <DigitalDeliveryBadge status={digitalStatus} />
+                              ) : null}
+                              {detail.hasSeserahan ? (
+                                order.return_date ? (
+                                  <div className="space-y-1">
+                                    <p className="text-xs font-medium text-charcoal">
+                                      {formatDateId(order.return_date)}
+                                    </p>
+                                    <ReturnStatusBadge
+                                      status={(order.return_status || "scheduled") as ReturnStatus}
+                                    />
+                                  </div>
+                                ) : (
+                                  <ReturnStatusBadge
+                                    status={(order.return_status || "scheduled") as ReturnStatus}
+                                  />
+                                )
+                              ) : null}
+                              {!detail.hasDigital && !detail.hasSeserahan ? (
+                                <span className="text-xs text-muted">Belum ditentukan</span>
+                              ) : null}
+                            </div>
                           )}
                         </td>
                         <td className="px-5 py-3.5">
                           <div className="flex flex-col items-start gap-1">
-                            <OrderStatusBadge status={order.order_status as OrderStatus} />
+                            {isMixedRow && lifecycles.undangan_digital && lifecycles.seserahan ? (
+                              <>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="text-[10px] font-medium text-muted uppercase">
+                                    Undangan:
+                                  </span>
+                                  <OrderStatusBadge
+                                    status={lifecycles.undangan_digital.status}
+                                    scope="undangan_digital"
+                                  />
+                                </div>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="text-[10px] font-medium text-muted uppercase">
+                                    Seserahan:
+                                  </span>
+                                  <OrderStatusBadge
+                                    status={lifecycles.seserahan.status}
+                                    scope="seserahan"
+                                  />
+                                </div>
+                              </>
+                            ) : (
+                              <OrderStatusBadge status={focusedStatus} scope={scope} />
+                            )}
                             <PaymentStatusBadge
                               status={(payment?.payment_status ?? "unpaid") as PaymentStatus}
                               isDemo={Boolean(payment?.is_demo)}
@@ -302,6 +416,38 @@ export default async function AdminOrdersPage({
           <div className="space-y-3 md:hidden">
             {list.map((order) => {
               const payment = Array.isArray(order.payments) ? order.payments[0] : null;
+              const items = Array.isArray(order.order_items) ? order.order_items : [];
+              const detail = extractOrderDetailSummary(
+                items.map((it) => ({
+                  quantity: Number(it.quantity || 0),
+                  product_type_snapshot:
+                    it.product_type_snapshot === "undangan_digital"
+                      ? "undangan_digital"
+                      : "seserahan",
+                  terms_snapshot: "",
+                  custom_details: it.custom_details ?? {},
+                }))
+              );
+              const digitalStatus = getDigitalDeliveryStatus(detail.invitationDelivery);
+              const lifecycles = extractOrderServiceLifecycles(
+                order.order_status as OrderStatus,
+                items,
+                order.updated_at
+              );
+              const isMixedRow =
+                !tipe && Boolean(lifecycles.undangan_digital && lifecycles.seserahan);
+              const scope =
+                tipe === "undangan_digital"
+                  ? "undangan_digital"
+                  : tipe === "seserahan"
+                    ? "seserahan"
+                    : getOrderServiceScopeFromItems(items);
+              const focusedStatus =
+                tipe === "undangan_digital" && lifecycles.undangan_digital
+                  ? lifecycles.undangan_digital.status
+                  : tipe === "seserahan" && lifecycles.seserahan
+                    ? lifecycles.seserahan.status
+                    : (order.order_status as OrderStatus);
               return (
                 <Link
                   key={order.id}
@@ -317,17 +463,45 @@ export default async function AdminOrdersPage({
                   <p className="text-sm font-medium text-charcoal">
                     {order.customer_name} · {order.customer_phone}
                   </p>
-                  {order.return_date ? (
+                  {tipe !== "undangan_digital" && detail.hasSeserahan && order.return_date ? (
                     <p className="text-xs text-deep-sage">
                       Kembali: {formatDateId(order.return_date)}
                     </p>
                   ) : null}
-                  <div className="flex flex-wrap gap-2">
-                    <OrderStatusBadge status={order.order_status as OrderStatus} />
+                  <div className="flex flex-wrap items-center gap-2">
+                    {isMixedRow && lifecycles.undangan_digital && lifecycles.seserahan ? (
+                      <>
+                        <span className="text-[10px] font-medium text-muted uppercase">
+                          Undangan:
+                        </span>
+                        <OrderStatusBadge
+                          status={lifecycles.undangan_digital.status}
+                          scope="undangan_digital"
+                        />
+                        <span className="text-[10px] font-medium text-muted uppercase">
+                          Seserahan:
+                        </span>
+                        <OrderStatusBadge
+                          status={lifecycles.seserahan.status}
+                          scope="seserahan"
+                        />
+                      </>
+                    ) : (
+                      <OrderStatusBadge status={focusedStatus} scope={scope} />
+                    )}
                     <PaymentStatusBadge
                       status={(payment?.payment_status ?? "unpaid") as PaymentStatus}
                       isDemo={Boolean(payment?.is_demo)}
                     />
+                    {tipe === "undangan_digital" ? (
+                      <DigitalDeliveryBadge status={digitalStatus} />
+                    ) : tipe === "seserahan" ? (
+                      <ReturnStatusBadge
+                        status={(order.return_status || "scheduled") as ReturnStatus}
+                      />
+                    ) : detail.hasDigital ? (
+                      <DigitalDeliveryBadge status={digitalStatus} />
+                    ) : null}
                   </div>
                 </Link>
               );

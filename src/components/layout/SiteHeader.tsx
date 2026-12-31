@@ -3,14 +3,14 @@ import { LayoutDashboard, ShoppingBag, User } from "lucide-react";
 import { getOptionalUser } from "@/lib/auth/guards";
 import { getUserCartCount } from "@/lib/data/cart";
 import { getBusinessConfig } from "@/lib/supabase/env";
+import { HeaderNavLinks } from "./HeaderNavLinks";
 import { MobileDrawer } from "./MobileDrawer";
-import { ProdukNavMenu } from "./ProdukNavMenu";
 
 const NAV_ITEMS = [
   { label: "Beranda", href: "/" },
   { label: "Produk", href: "/produk" },
   { label: "Galeri", href: "/galeri" },
-  { label: "Cara Pesan", href: "/#alur-pemesanan" },
+  { label: "Cara Pesan", href: "/cara-pesan" },
   { label: "Ketentuan", href: "/ketentuan" },
   { label: "Tentang", href: "/tentang" },
 ];
@@ -38,39 +38,7 @@ export async function SiteHeader() {
             </span>
           </Link>
 
-          <nav aria-label="Navigasi utama" className="hidden items-center gap-6 lg:flex">
-            <Link
-              href="/"
-              className="py-2 text-[11px] font-medium tracking-[0.15em] whitespace-nowrap text-charcoal uppercase transition-colors hover:text-clay"
-            >
-              Beranda
-            </Link>
-            <ProdukNavMenu />
-            <Link
-              href="/galeri"
-              className="py-2 text-[11px] font-medium tracking-[0.15em] whitespace-nowrap text-charcoal uppercase transition-colors hover:text-clay"
-            >
-              Galeri
-            </Link>
-            <Link
-              href="/#alur-pemesanan"
-              className="py-2 text-[11px] font-medium tracking-[0.15em] whitespace-nowrap text-charcoal uppercase transition-colors hover:text-clay"
-            >
-              Cara Pesan
-            </Link>
-            <Link
-              href="/ketentuan"
-              className="py-2 text-[11px] font-medium tracking-[0.15em] whitespace-nowrap text-charcoal uppercase transition-colors hover:text-clay"
-            >
-              Ketentuan
-            </Link>
-            <Link
-              href="/tentang"
-              className="py-2 text-[11px] font-medium tracking-[0.15em] whitespace-nowrap text-charcoal uppercase transition-colors hover:text-clay"
-            >
-              Tentang
-            </Link>
-          </nav>
+          <HeaderNavLinks />
 
           <div className="hidden items-center gap-2.5 lg:flex">
             {isAdmin ? (

@@ -8,7 +8,7 @@ import { getActiveCatalogSuggestions, getUnifiedCatalogProducts } from "@/lib/da
 import { getBusinessConfig } from "@/lib/supabase/env";
 
 export const metadata: Metadata = {
-  title: "Produk | Sewa Seserahan & Undangan Digital",
+  title: "Produk | Hias dan Sewa Seserahan & Undangan Digital",
   description:
     "Katalog terpadu sewa box seserahan pernikahan dan layanan undangan digital website dalam satu halaman.",
 };
@@ -41,15 +41,15 @@ export default async function UnifiedProdukCatalogPage({
 
   const { name, whatsappNumber } = getBusinessConfig();
   const waHref = `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(
-    `Halo ${name}, saya ingin menanyakan paket sewa seserahan atau undangan digital.`
+    `Halo ${name}, saya ingin menanyakan paket hias dan sewa seserahan atau undangan digital.`
   )}`;
 
   const categoryMeta =
     filter === "seserahan"
       ? {
-          breadcrumb: "Sewa Seserahan",
+          breadcrumb: "Hias dan Sewa Seserahan",
           eyebrow: "Koleksi Seserahan",
-          title: "Sewa Seserahan",
+          title: "Hias dan Sewa Seserahan",
           description: "Seluruh box dan nampan seserahan hanya tersedia untuk sewa.",
         }
       : filter === "undangan-digital"
@@ -62,7 +62,7 @@ export default async function UnifiedProdukCatalogPage({
         : {
             breadcrumb: null,
             eyebrow: "Katalog Terpadu",
-            title: "Sewa Seserahan & Undangan Digital",
+            title: "Hias dan Sewa Seserahan & Undangan Digital",
             description: "Seserahan khusus sewa. Undangan digital aktif maksimal 1 tahun.",
           };
 

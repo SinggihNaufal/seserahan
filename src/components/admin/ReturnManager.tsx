@@ -45,7 +45,7 @@ export function ReturnManager({
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
         <div>
           <label htmlFor="ret-start" className="mb-1.5 block text-xs font-medium text-charcoal">
-            Tanggal mulai sewa / ambil
+            Tanggal hias di lokasi
           </label>
           <input
             id="ret-start"
@@ -58,7 +58,7 @@ export function ReturnManager({
 
         <div>
           <label htmlFor="ret-date" className="mb-1.5 block text-xs font-medium text-charcoal">
-            Tanggal pengembalian
+            Tanggal pengembalian properti
           </label>
           <input
             id="ret-date"

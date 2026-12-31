@@ -524,7 +524,7 @@ export function ProductForm({
               onClick={applyDefaultTerms}
               className="text-xs font-medium text-deep-sage underline underline-offset-4"
             >
-              Isi template {isInvitation ? "undangan digital (1 thn)" : "sewa seserahan (denda Rp50.000)"}
+              Isi template {isInvitation ? "undangan digital (1 thn)" : "hias dan sewa seserahan (denda Rp50.000)"}
             </button>
           </div>
           <textarea
@@ -670,7 +670,7 @@ export function ProductForm({
               />
             )}
             <span className="absolute top-3 left-3 bg-paper/95 px-2.5 py-1.5 text-[10px] font-medium tracking-[0.1em] text-charcoal uppercase">
-              {isInvitation ? "Undangan Digital" : "Sewa Seserahan"}
+              {isInvitation ? "Undangan Digital" : "Hias dan Sewa Seserahan"}
             </span>
             {galleryUrls.length > 1 ? (
               <span className="absolute right-3 bottom-3 rounded-full bg-paper/95 px-2.5 py-1 text-[10px] font-semibold text-charcoal">

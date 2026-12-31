@@ -108,7 +108,7 @@ export function MobileDrawer({
                         onClick={() => setOpen(false)}
                         className="flex min-h-[44px] items-center rounded-lg px-3 text-sm text-muted hover:bg-surface-subtle hover:text-charcoal"
                       >
-                        Sewa Seserahan
+                        Hias dan Sewa Seserahan
                       </Link>
                       <Link
                         href="/produk?kategori=undangan-digital"
