@@ -1,7 +1,6 @@
 import Link from "next/link";
 import {
   formatRupiah,
-  getInvitationPreviewHref,
   MAX_PRODUCT_IMAGES,
   normalizeProductImages,
 } from "@/lib/domain/orders";
@@ -14,7 +13,6 @@ export function ProductCard({ product }: { product: ProductWithRelations }) {
   const isInvitation = product.product_type === "undangan_digital";
   const categoryTag = isInvitation ? "Undangan Digital" : "Hias dan Sewa Seserahan";
   const microLabel = isInvitation ? "Hosting maks. 1 tahun" : "Khusus sewa";
-  const previewLink = getInvitationPreviewHref(product);
 
   const imageUrls = normalizeProductImages(
     Array.isArray(product.images) && product.images.length > 0
@@ -40,27 +38,40 @@ export function ProductCard({ product }: { product: ProductWithRelations }) {
 
   return (
     <article className="product-card group flex h-full flex-col">
-      <Link
-        href={href}
-        aria-label={`Lihat detail ${product.name}`}
-        className="relative block aspect-[4/5] w-full overflow-hidden bg-[#e5e1d7]"
-      >
+      <div className="relative aspect-[4/5] w-full overflow-hidden bg-[#e5e1d7]">
         {useInvitationMockup ? (
-          <div className="h-full w-full transition-transform duration-500 ease-[var(--ease-atelier)] group-hover:scale-[1.04]">
+          <div
+            aria-hidden="true"
+            className="h-full w-full transition-transform duration-500 ease-[var(--ease-atelier)] group-hover:scale-[1.04]"
+          >
             <InvitationPreviewCard slug={product.slug} title={product.name} />
           </div>
         ) : (
-          <ProductImageSlider slides={slides} />
+          <ProductImageSlider
+            slides={slides}
+            sizes="(max-width: 639px) 50vw, (max-width: 1023px) 50vw, 33vw"
+          />
         )}
-        <span className="absolute top-2 left-2 z-10 bg-paper/95 px-1.5 py-1 text-[8px] font-medium tracking-[0.08em] text-charcoal uppercase sm:top-3 sm:left-3 sm:px-2.5 sm:py-1.5 sm:text-[10px] sm:tracking-[0.1em]">
+        <Link
+          href={href}
+          aria-label={product.name}
+          className="absolute inset-0 z-[5] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-deep-sage"
+        />
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute top-2 left-2 z-10 bg-paper/95 px-1.5 py-1 text-[8px] font-medium tracking-[0.08em] text-charcoal uppercase sm:top-3 sm:left-3 sm:px-2.5 sm:py-1.5 sm:text-[10px] sm:tracking-[0.1em]"
+        >
           {categoryTag}
         </span>
         {product.is_featured ? (
-          <span className="absolute top-2 right-2 z-10 bg-deep-sage px-1.5 py-1 text-[8px] font-medium tracking-[0.08em] text-paper uppercase sm:top-3 sm:right-3 sm:px-2.5 sm:py-1.5 sm:text-[10px] sm:tracking-[0.1em]">
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute top-2 right-2 z-10 bg-deep-sage px-1.5 py-1 text-[8px] font-medium tracking-[0.08em] text-paper uppercase sm:top-3 sm:right-3 sm:px-2.5 sm:py-1.5 sm:text-[10px] sm:tracking-[0.1em]"
+          >
             Favorit
           </span>
         ) : null}
-      </Link>
+      </div>
 
       <div className="flex flex-1 flex-col pt-3 sm:pt-3.5">
         <p className="text-[9px] font-semibold tracking-[0.14em] text-clay uppercase sm:text-[10px] sm:tracking-[0.16em]">
@@ -86,25 +97,6 @@ export function ProductCard({ product }: { product: ProductWithRelations }) {
             >
               Lihat Detail ↗
             </Link>
-            {previewLink ? (
-              previewLink.isExternal ? (
-                <a
-                  href={previewLink.href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="editorial-underline min-h-[36px] text-deep-sage sm:min-h-[40px]"
-                >
-                  Tautan Undangan ↗
-                </a>
-              ) : (
-                <Link
-                  href={previewLink.href}
-                  className="editorial-underline min-h-[36px] text-deep-sage sm:min-h-[40px]"
-                >
-                  Tautan Undangan ↗
-                </Link>
-              )
-            ) : null}
           </div>
         </div>
       </div>

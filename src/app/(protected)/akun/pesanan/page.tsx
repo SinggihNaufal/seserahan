@@ -23,13 +23,14 @@ export const metadata: Metadata = {
 
 export const dynamic = "force-dynamic";
 
-type OrderFilterKey = "semua" | "belum-bayar" | "aktif" | "selesai";
+type OrderFilterKey = "semua" | "belum-bayar" | "aktif" | "selesai" | "dibatalkan";
 
 const FILTER_TABS: { key: OrderFilterKey; label: string; href: string }[] = [
   { key: "semua", label: "Semua", href: "/akun/pesanan" },
   { key: "belum-bayar", label: "Menunggu Bayar", href: "/akun/pesanan?status=belum-bayar" },
   { key: "aktif", label: "Diproses", href: "/akun/pesanan?status=aktif" },
   { key: "selesai", label: "Selesai", href: "/akun/pesanan?status=selesai" },
+  { key: "dibatalkan", label: "Dibatalkan", href: "/akun/pesanan?status=dibatalkan" },
 ];
 
 export default async function AccountOrdersPage({
@@ -41,7 +42,8 @@ export default async function AccountOrdersPage({
   const activeFilter: OrderFilterKey =
     params.status === "belum-bayar" ||
     params.status === "aktif" ||
-    params.status === "selesai"
+    params.status === "selesai" ||
+    params.status === "dibatalkan"
       ? params.status
       : "semua";
 
@@ -63,9 +65,8 @@ export default async function AccountOrdersPage({
   const activeOrders = allOrders.filter((o) =>
     ["confirmed", "in_progress", "ready"].includes(o.order_status)
   );
-  const completedOrders = allOrders.filter((o) =>
-    ["completed", "cancelled"].includes(o.order_status)
-  );
+  const completedOrders = allOrders.filter((o) => o.order_status === "completed");
+  const cancelledOrders = allOrders.filter((o) => o.order_status === "cancelled");
 
   const visibleOrders =
     activeFilter === "belum-bayar"
@@ -74,13 +75,16 @@ export default async function AccountOrdersPage({
         ? activeOrders
         : activeFilter === "selesai"
           ? completedOrders
-          : allOrders;
+          : activeFilter === "dibatalkan"
+            ? cancelledOrders
+            : allOrders;
 
   const counts: Record<OrderFilterKey, number> = {
     semua: allOrders.length,
     "belum-bayar": waitingOrders.length,
     aktif: activeOrders.length,
     selesai: completedOrders.length,
+    dibatalkan: cancelledOrders.length,
   };
 
   return (
@@ -282,7 +286,14 @@ export default async function AccountOrdersPage({
                         />
                       </>
                     ) : (
-                      <OrderStatusBadge status={order.order_status as OrderStatus} scope={scope} />
+                      <OrderStatusBadge
+                        status={
+                          lifecycles.undangan_digital?.status ??
+                          lifecycles.seserahan?.status ??
+                          (order.order_status as OrderStatus)
+                        }
+                        scope={scope}
+                      />
                     )}
                     <PaymentStatusBadge
                       status={paymentStatus}
@@ -338,14 +349,14 @@ export default async function AccountOrdersPage({
                 </div>
 
                 <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border px-5 py-3">
-                  {paymentStatus === "unpaid" ? (
+                  {paymentStatus === "unpaid" && order.order_status !== "cancelled" ? (
                     <Link
                       href={`/pembayaran/${encodeURIComponent(order.order_number)}`}
                       className="button-primary text-sm"
                     >
                       Bayar Sekarang
                     </Link>
-                  ) : (
+                  ) : order.order_status !== "cancelled" ? (
                     readyActions.map((act) => (
                       <OrderCompleteButton
                         key={act.type}
@@ -355,7 +366,7 @@ export default async function AccountOrdersPage({
                         className="button-primary text-sm"
                       />
                     ))
-                  )}
+                  ) : null}
                   {liveUrl ? (
                     <a
                       href={liveUrl}

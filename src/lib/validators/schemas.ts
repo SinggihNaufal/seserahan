@@ -111,7 +111,7 @@ export const cartCheckoutSchema = z
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ["shippingAddress"],
-          message: "Alamat pengantaran atau rencana pengambilan wajib diisi untuk hias dan sewa seserahan.",
+          message: "Alamat lengkap lokasi hias wajib diisi untuk hias dan sewa seserahan.",
         });
       }
     }
@@ -153,64 +153,6 @@ export const cartCheckoutSchema = z
       }
     }
   });
-
-export const checkoutSchema = z
-  .object({
-    productId: z.string().uuid("Produk tidak valid."),
-    productSlug: z.string().trim().min(1),
-    productType: z.enum(["seserahan", "undangan_digital"]),
-    variantId: z.string().uuid().optional().or(z.literal("")),
-    quantity: z.coerce.number().int().min(1, "Jumlah minimal 1.").max(50, "Jumlah maksimal 50."),
-    customerName: z.string().trim().min(2, "Nama pemesan wajib diisi.").max(120),
-    customerPhone: z
-      .string()
-      .trim()
-      .regex(phoneRegex, "Masukkan nomor WhatsApp aktif yang valid."),
-    eventDate: z.string().trim().optional().default(""),
-    shippingAddress: z.string().trim().max(500).optional().default(""),
-    customerNote: z.string().trim().max(1000).optional().default(""),
-    coupleNames: z.string().trim().max(160).optional().default(""),
-    eventLocation: z.string().trim().max(300).optional().default(""),
-    colorPreference: z.string().trim().max(160).optional().default(""),
-  })
-  .superRefine((data, ctx) => {
-    if (data.productType === "undangan_digital") {
-      if (!data.coupleNames) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["coupleNames"],
-          message: "Nama pasangan wajib diisi untuk pesanan undangan digital.",
-        });
-      }
-      if (!data.eventDate) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["eventDate"],
-          message: "Tanggal acara wajib diisi untuk pesanan undangan digital.",
-        });
-      }
-    } else if (data.productType === "seserahan" && !data.shippingAddress) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["shippingAddress"],
-        message: "Alamat pengantaran atau pengambilan wajib diisi untuk seserahan.",
-      });
-    }
-  });
-
-export const categorySchema = z.object({
-  id: z.string().uuid().optional(),
-  name: z.string().trim().min(2, "Nama kategori minimal 2 karakter.").max(80),
-  slug: z
-    .string()
-    .trim()
-    .min(2)
-    .max(80)
-    .regex(/^[a-z0-9-]+$/, "Slug hanya boleh huruf kecil, angka, dan tanda hubung."),
-  description: z.string().trim().max(400).optional().default(""),
-  sortOrder: z.coerce.number().int().min(0).max(999).default(0),
-  isActive: z.boolean().default(true),
-});
 
 export const productVariantInputSchema = z.object({
   id: z.string().uuid().optional(),

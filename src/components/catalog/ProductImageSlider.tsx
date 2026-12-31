@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import Image from "next/image";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { isUnoptimizedImageUrl } from "@/lib/domain/orders";
 
 interface SlideItem {
   url: string;
@@ -12,24 +13,30 @@ interface SlideItem {
 export function ProductImageSlider({
   slides,
   aspectClassName = "aspect-[4/5]",
-  sizes = "(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 33vw",
+  sizes = "(max-width: 639px) 50vw, (max-width: 1023px) 50vw, 33vw",
 }: {
   slides: SlideItem[];
   aspectClassName?: string;
   sizes?: string;
 }) {
   const [index, setIndex] = useState(0);
+  const [loadedIndices, setLoadedIndices] = useState<number[]>([0]);
   const startXRef = useRef<number | null>(null);
 
   const count = slides.length;
   const active = count > 0 ? Math.min(index, count - 1) : 0;
+
+  function goTo(nextIdx: number) {
+    setIndex(nextIdx);
+    setLoadedIndices((prev) => (prev.includes(nextIdx) ? prev : [...prev, nextIdx]));
+  }
 
   function goPrev(e?: React.MouseEvent) {
     if (e) {
       e.preventDefault();
       e.stopPropagation();
     }
-    setIndex((prev) => (prev - 1 + count) % count);
+    goTo((active - 1 + count) % count);
   }
 
   function goNext(e?: React.MouseEvent) {
@@ -37,7 +44,7 @@ export function ProductImageSlider({
       e.preventDefault();
       e.stopPropagation();
     }
-    setIndex((prev) => (prev + 1) % count);
+    goTo((active + 1) % count);
   }
 
   function handleTouchStart(e: React.TouchEvent) {
@@ -51,9 +58,9 @@ export function ProductImageSlider({
     startXRef.current = null;
     if (Math.abs(delta) < 35) return;
     if (delta < 0) {
-      setIndex((prev) => (prev + 1) % count);
+      goTo((active + 1) % count);
     } else {
-      setIndex((prev) => (prev - 1 + count) % count);
+      goTo((active - 1 + count) % count);
     }
   }
 
@@ -69,18 +76,24 @@ export function ProductImageSlider({
         className="flex h-full w-full transition-transform duration-300 ease-[var(--ease-atelier)] motion-reduce:transition-none"
         style={{ transform: `translateX(-${active * 100}%)` }}
       >
-        {slides.map((slide, idx) => (
-          <div key={`${slide.url}-${idx}`} className="relative h-full w-full shrink-0">
-            <Image
-              src={slide.url}
-              alt={slide.alt}
-              fill
-              sizes={sizes}
-              unoptimized={slide.url.startsWith("http")}
-              className="object-cover saturate-[0.82] transition-transform duration-500 ease-[var(--ease-atelier)] group-hover:scale-[1.03]"
-            />
-          </div>
-        ))}
+        {slides.map((slide, idx) => {
+          const shouldMount = idx === 0 || idx === active || loadedIndices.includes(idx);
+          return (
+            <div key={`${slide.url}-${idx}`} className="relative h-full w-full shrink-0">
+              {shouldMount ? (
+                <Image
+                  src={slide.url}
+                  alt={slide.alt}
+                  fill
+                  quality={75}
+                  sizes={sizes}
+                  unoptimized={isUnoptimizedImageUrl(slide.url)}
+                  className="object-cover saturate-[0.82] transition-transform duration-500 ease-[var(--ease-atelier)] group-hover:scale-[1.03]"
+                />
+              ) : null}
+            </div>
+          );
+        })}
       </div>
 
       {count > 1 ? (
@@ -104,7 +117,7 @@ export function ProductImageSlider({
 
           <div
             aria-label={`Foto ${active + 1} dari ${count}`}
-            className="absolute right-0 bottom-2.5 left-0 z-10 flex items-center justify-center gap-1.5"
+            className="absolute right-0 bottom-1 left-0 z-10 flex items-center justify-center gap-0.5"
           >
             {slides.map((_, dotIdx) => (
               <button
@@ -115,14 +128,19 @@ export function ProductImageSlider({
                 onClick={(e) => {
                   e.preventDefault();
                   e.stopPropagation();
-                  setIndex(dotIdx);
+                  goTo(dotIdx);
                 }}
-                className={`h-2 rounded-full transition-all ${
-                  dotIdx === active
-                    ? "w-4 bg-paper shadow-sm"
-                    : "w-2 bg-paper/60 hover:bg-paper/90"
-                }`}
-              />
+                className="flex h-6 min-w-[24px] items-center justify-center rounded-full"
+              >
+                <span
+                  aria-hidden="true"
+                  className={`block h-2 rounded-full transition-all ${
+                    dotIdx === active
+                      ? "w-4 bg-paper shadow-sm"
+                      : "w-2 bg-paper/65 hover:bg-paper/95"
+                  }`}
+                />
+              </button>
             ))}
           </div>
         </>

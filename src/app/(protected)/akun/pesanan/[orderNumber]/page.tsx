@@ -79,15 +79,15 @@ export default async function AccountOrderDetailPage({
             type: "undangan_digital" as const,
             heading: "Undangan Digital",
             autoInfo: getOrderAutoCompleteInfo("ready", lifecycles.undangan_digital.readyAt),
-            buttonLabel: "Konfirmasi Undangan Selesai",
+            buttonLabel: scope === "mixed" ? "Konfirmasi Undangan" : "Konfirmasi Pesanan",
           }
         : null,
       lifecycles.seserahan?.status === "ready"
         ? {
             type: "seserahan" as const,
-            heading: "Hias & Sewa Seserahan",
+            heading: "Hias dan Sewa Seserahan",
             autoInfo: getOrderAutoCompleteInfo("ready", lifecycles.seserahan.readyAt),
-            buttonLabel: "Konfirmasi Seserahan Selesai",
+            buttonLabel: scope === "mixed" ? "Konfirmasi Seserahan" : "Konfirmasi Pesanan",
           }
         : null,
     ].filter((v): v is NonNullable<typeof v> => v !== null)
@@ -123,7 +123,7 @@ export default async function AccountOrderDetailPage({
               <span className="text-xs text-muted">Pembayaran QRIS:</span>
               <PaymentStatusBadge status={paymentStatus} isDemo={Boolean(payment?.is_demo)} />
             </div>
-            {paymentStatus === "unpaid" ? (
+            {paymentStatus === "unpaid" && orderStatus !== "cancelled" ? (
               <Link
                 href={`/pembayaran/${encodeURIComponent(order.order_number)}`}
                 className="button-primary !min-h-[38px] !py-1.5 text-xs"
@@ -138,6 +138,22 @@ export default async function AccountOrderDetailPage({
   ];
 
   if (detail.hasDigital) {
+    const digitalStatusVal = lifecycles.undangan_digital?.status ?? orderStatus;
+    const digitalIsCompleted = digitalStatusVal === "completed";
+    const digitalIsCancelled = digitalStatusVal === "cancelled";
+    const digitalCanConfirm =
+      paymentStatus !== "unpaid" &&
+      Boolean(liveUrl) &&
+      (digitalStatusVal === "ready" ||
+        (digitalStatusVal === "in_progress" && !detail.invitationDelivery.userRevisionRequest));
+    const digitalAutoInfo =
+      digitalStatusVal === "ready"
+        ? getOrderAutoCompleteInfo("ready", lifecycles.undangan_digital?.readyAt)
+        : null;
+    const autoCompleteText = digitalAutoInfo
+      ? `Klik Konfirmasi Pesanan jika undangan sudah sesuai, atau Ajukan Revisi jika perlu perbaikan. Jika tidak ada aksi, pesanan otomatis selesai pada ${formatDateId(digitalAutoInfo.deadlineIso, true)} (${digitalAutoInfo.remainingLabel}).`
+      : null;
+
     tabs.push({
       id: "undangan",
       label: "Undangan Digital",
@@ -203,6 +219,10 @@ export default async function AccountOrderDetailPage({
               revisionsUsed={detail.invitationDelivery.revisionsUsed}
               pendingRequest={detail.invitationDelivery.userRevisionRequest}
               pendingRequestedAt={detail.invitationDelivery.userRevisionRequestedAt}
+              isCompleted={digitalIsCompleted}
+              isCancelled={digitalIsCancelled}
+              canConfirm={digitalCanConfirm}
+              autoCompleteText={autoCompleteText}
             />
           ) : null}
 
@@ -357,19 +377,13 @@ export default async function AccountOrderDetailPage({
         returnStatus={(order.return_status || "scheduled") as ReturnStatus}
         digitalStatus={digitalStatus}
         headerAction={
-          paymentStatus === "unpaid" ? (
+          paymentStatus === "unpaid" && orderStatus !== "cancelled" ? (
             <Link
               href={`/pembayaran/${encodeURIComponent(order.order_number)}`}
               className="button-primary !min-h-[38px] !py-1.5 text-xs"
             >
               Bayar Sekarang
             </Link>
-          ) : readyServices.length === 1 ? (
-            <OrderCompleteButton
-              orderNumber={order.order_number}
-              serviceType={scope === "mixed" ? readyServices[0].type : undefined}
-              label={scope === "mixed" ? readyServices[0].buttonLabel : "Pesanan Selesai"}
-            />
           ) : liveUrl ? (
             <a
               href={liveUrl}
@@ -383,7 +397,7 @@ export default async function AccountOrderDetailPage({
           ) : null
         }
         headerNotice={
-          readyServices.length > 0 ? (
+          readyServices.length > 0 && paymentStatus !== "unpaid" ? (
             <div className="mt-4 space-y-2.5">
               {readyServices.map((svc) => (
                 <div

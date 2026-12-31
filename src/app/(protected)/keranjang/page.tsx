@@ -190,7 +190,11 @@ export default async function KeranjangPage() {
                           </>
                         ) : (
                           <OrderStatusBadge
-                            status={order.order_status as OrderStatus}
+                            status={
+                              lifecycles.undangan_digital?.status ??
+                              lifecycles.seserahan?.status ??
+                              (order.order_status as OrderStatus)
+                            }
                             scope={scope}
                           />
                         )}
@@ -206,7 +210,7 @@ export default async function KeranjangPage() {
                         {formatRupiah(Number(order.total))}
                       </p>
                       <div className="flex flex-wrap gap-2">
-                        {paymentStatus === "unpaid" ? (
+                        {paymentStatus === "unpaid" && order.order_status !== "cancelled" ? (
                           <Link
                             href={`/pembayaran/${encodeURIComponent(order.order_number)}`}
                             className="button-primary text-sm"

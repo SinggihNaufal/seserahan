@@ -26,6 +26,7 @@ import {
   getOrderServiceScopeFromItems,
   getOrderStatusLabel,
   getProductTerms,
+  isUnoptimizedImageUrl,
   MAX_PRODUCT_IMAGES,
   normalizeProductImages,
   resolveActiveOrderScope,
@@ -44,7 +45,6 @@ import {
 } from "../src/lib/domain/search.ts";
 import {
   cartCheckoutSchema,
-  checkoutSchema,
   loginSchema,
   productSchema,
 } from "../src/lib/validators/schemas.ts";
@@ -238,17 +238,6 @@ test("cartCheckoutSchema enforces rental return date, digital details, and terms
     shippingAddress: "Jl. Contoh No. 12",
   });
   assert.equal(missingAgree.success, false);
-
-  const validSingle = checkoutSchema.safeParse({
-    productId: "00000000-0000-4000-8000-000000000001",
-    productSlug: "paket-seserahan-ivory-akrilik",
-    productType: "seserahan",
-    quantity: 2,
-    customerName: "Pemesan Uji",
-    customerPhone: "081234567890",
-    shippingAddress: "Jl. Contoh No. 10, Bandung",
-  });
-  assert.equal(validSingle.success, true);
 
   const validLogin = loginSchema.safeParse({ email: "user@email.com", password: "password123" });
   assert.equal(validLogin.success, true);
@@ -746,4 +735,129 @@ test("extractOrderServiceLifecycles and deriveOverallOrderStatus keep categories
   assert.equal(deriveOverallOrderStatus(["confirmed", "pending_payment"]), "pending_payment");
   assert.equal(deriveOverallOrderStatus(["confirmed", "confirmed"]), "confirmed");
   assert.equal(deriveOverallOrderStatus(["confirmed", "in_progress"]), "in_progress");
+
+  // Digital 3-day timer runs while ready, pauses on revision (in_progress), and leaves seserahan independent.
+  const readyMixed = extractOrderServiceLifecycles("ready", [
+    {
+      product_type_snapshot: "undangan_digital",
+      custom_details: {
+        service_status: "ready",
+        service_ready_at: "2026-12-28T10:00:00.000Z",
+      },
+    },
+    {
+      product_type_snapshot: "seserahan",
+      custom_details: {
+        service_status: "in_progress",
+      },
+    },
+  ]);
+  const digitalTimer = getOrderAutoCompleteInfo(
+    readyMixed.undangan_digital!.status,
+    readyMixed.undangan_digital!.readyAt,
+    new Date("2026-12-31T10:00:00.000Z")
+  );
+  assert.ok(digitalTimer?.isExpired);
+  assert.equal(
+    getOrderAutoCompleteInfo(
+      readyMixed.seserahan!.status,
+      readyMixed.seserahan!.readyAt,
+      new Date("2026-12-31T10:00:00.000Z")
+    ),
+    null
+  );
+  assert.equal(
+    getOrderAutoCompleteInfo(
+      "in_progress",
+      "2026-12-28T10:00:00.000Z",
+      new Date("2026-12-31T10:00:00.000Z")
+    ),
+    null
+  );
+});
+
+test("analytics exclude cancelled orders, track unpaidAmount, and sort >18-month buckets", () => {
+  const now = new Date(2026, 11, 31, 12, 0, 0);
+  const report = buildPaymentPeriodReport(
+    [
+      {
+        id: "p-paid",
+        amount: 2000000,
+        payment_status: "paid_demo",
+        orderStatus: "completed",
+        created_at: "2026-12-10T10:00:00Z",
+      },
+      {
+        id: "p-unpaid",
+        amount: 600000,
+        payment_status: "unpaid",
+        orderStatus: "pending_payment",
+        created_at: "2026-12-12T10:00:00Z",
+      },
+      {
+        id: "p-cancelled-paid",
+        amount: 5000000,
+        payment_status: "paid_demo",
+        orderStatus: "cancelled",
+        created_at: "2026-12-15T10:00:00Z",
+      },
+      {
+        id: "p-old",
+        amount: 400000,
+        payment_status: "unpaid",
+        orderStatus: "pending_payment",
+        created_at: "2024-01-05T10:00:00Z",
+      },
+    ],
+    { period: "semua", now }
+  );
+
+  assert.equal(report.totals.paidCount, 1);
+  assert.equal(report.totals.paidAmount, 2000000);
+  assert.equal(report.totals.unpaidCount, 2);
+  assert.equal(report.totals.unpaidAmount, 1000000);
+  assert.equal(report.totals.estimatedTaxHalfPercent, 10000);
+  const decBucket = report.buckets.find((b) => b.key === "2026-12");
+  assert.equal(decBucket?.unpaidAmount, 600000);
+  const keys = report.buckets.map((b) => b.key);
+  assert.deepEqual(keys, [...keys].sort());
+
+  const audit = buildDashboardAudit(
+    [
+      {
+        id: "o1",
+        user_id: "u1",
+        total: 1000000,
+        order_status: "completed",
+        created_at: "2026-12-10T10:00:00Z",
+        payments: [{ payment_status: "paid_demo", amount: 1000000 }],
+      },
+      {
+        id: "o2",
+        user_id: "u2",
+        total: 500000,
+        order_status: "payment_submitted",
+        created_at: "2026-12-11T10:00:00Z",
+        payments: [{ payment_status: "submitted_for_review", amount: 500000 }],
+      },
+      {
+        id: "o3",
+        user_id: "u3",
+        total: 9000000,
+        order_status: "cancelled",
+        created_at: "2026-12-12T10:00:00Z",
+        payments: [{ payment_status: "paid_demo", amount: 9000000 }],
+      },
+    ],
+    3,
+    now
+  );
+
+  assert.equal(audit.monthlyTrend[5].paidRevenue, 1000000);
+  assert.equal(audit.monthlyTrend[5].unpaidCount, 1);
+  assert.equal(audit.statusBreakdown.find((s) => s.key === "waiting")?.count, 1);
+  assert.equal(audit.buyerAudit.settlementRatePercent, 50);
+
+  assert.equal(isUnoptimizedImageUrl("/images/a.jpg"), false);
+  assert.equal(isUnoptimizedImageUrl("https://example.com/a.jpg"), true);
 });

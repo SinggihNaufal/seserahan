@@ -1,4 +1,6 @@
 import "server-only";
+import { cache } from "react";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import type { User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
@@ -10,8 +12,12 @@ export interface AuthenticatedContext {
   profile: Profile;
 }
 
-export async function getOptionalUser(): Promise<AuthenticatedContext | null> {
+export const getOptionalUser = cache(async (): Promise<AuthenticatedContext | null> => {
   if (!isSupabaseConfigured()) return null;
+
+  const cookieStore = await cookies();
+  const hasAuthCookie = cookieStore.getAll().some((c) => c.name.startsWith("sb-"));
+  if (!hasAuthCookie) return null;
 
   const supabase = await createClient();
   const {
@@ -42,7 +48,7 @@ export async function getOptionalUser(): Promise<AuthenticatedContext | null> {
   }
 
   return { user, profile: profile as Profile };
-}
+});
 
 export async function requireUser(nextPath = "/akun"): Promise<AuthenticatedContext> {
   const ctx = await getOptionalUser();

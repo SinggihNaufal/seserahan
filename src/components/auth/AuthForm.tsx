@@ -43,6 +43,7 @@ export function AuthForm({
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
+  const [agreePolicy, setAgreePolicy] = useState(false);
 
   const feedbackMessage = state.message || initialError || initialNotice;
   const isSuccessFeedback =
@@ -275,6 +276,8 @@ export function AuthForm({
               <input
                 type="checkbox"
                 name="agreePolicy"
+                checked={agreePolicy}
+                onChange={(e) => setAgreePolicy(e.target.checked)}
                 className="mt-0.5 h-5 w-5 shrink-0 rounded border-border-strong accent-deep-sage"
                 aria-invalid={Boolean(state.fieldErrors?.agreePolicy)}
               />

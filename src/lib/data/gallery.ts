@@ -1,6 +1,8 @@
 import "server-only";
+import { unstable_cache } from "next/cache";
 import { STUDIO_GALLERY_ITEMS, type StudioGalleryItem } from "@/lib/data/studioContent";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { createPublicClient } from "@/lib/supabase/public";
 import { createClient } from "@/lib/supabase/server";
 
 export interface ManagedGalleryItem extends StudioGalleryItem {
@@ -28,13 +30,9 @@ function isMissingGalleryTable(message: string): boolean {
   return lower.includes("gallery_items") && (lower.includes("does not exist") || lower.includes("schema cache"));
 }
 
-export async function getPublicGalleryItems(): Promise<GalleryFetchResult> {
-  if (!isSupabaseConfigured()) {
-    return { items: mapStaticItems(), migrationRequired: false };
-  }
-
-  try {
-    const supabase = await createClient();
+const fetchPublicGalleryCached = unstable_cache(
+  async (): Promise<GalleryFetchResult> => {
+    const supabase = createPublicClient();
     const { data, error } = await supabase
       .from("gallery_items")
       .select("*")
@@ -46,7 +44,7 @@ export async function getPublicGalleryItems(): Promise<GalleryFetchResult> {
       if (isMissingGalleryTable(error.message)) {
         return { items: mapStaticItems(), migrationRequired: true };
       }
-      return { items: mapStaticItems(), migrationRequired: false };
+      throw new Error(error.message);
     }
 
     if (!data || data.length === 0) {
@@ -80,6 +78,18 @@ export async function getPublicGalleryItems(): Promise<GalleryFetchResult> {
         fromDatabase: true,
       })),
     };
+  },
+  ["public-gallery-items"],
+  { revalidate: 60, tags: ["gallery"] }
+);
+
+export async function getPublicGalleryItems(): Promise<GalleryFetchResult> {
+  if (!isSupabaseConfigured()) {
+    return { items: mapStaticItems(), migrationRequired: false };
+  }
+
+  try {
+    return await fetchPublicGalleryCached();
   } catch {
     return { items: mapStaticItems(), migrationRequired: false };
   }

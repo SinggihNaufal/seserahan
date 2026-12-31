@@ -206,7 +206,7 @@ export const ORDER_STEPS: OrderStepItem[] = [
   {
     num: "01",
     title: "Pilih Paket & Isi Data",
-    body: "Pilih paket hias & sewa seserahan atau tema undangan digital, lalu lengkapi jadwal atau data acara saat checkout.",
+    body: "Pilih paket hias dan sewa seserahan atau tema undangan digital, lalu lengkapi jadwal atau data acara saat checkout.",
     detail:
       "Untuk seserahan, isi jadwal hias di lokasi, alamat lengkap, dan tanggal pengembalian. Untuk undangan digital, isi data mempelai, jadwal akad/resepsi, dan tautan Google Maps.",
   },
@@ -227,7 +227,7 @@ export const ORDER_STEPS: OrderStepItem[] = [
 ];
 
 export const SESERAHAN_FLOW_STEPS: string[] = [
-  "Pilih paket hias & sewa seserahan, masukkan keranjang, lalu checkout.",
+  "Pilih paket hias dan sewa seserahan, masukkan keranjang, lalu checkout.",
   "Isi alamat lengkap lokasi hias, tanggal tim datang menghias (biasanya H-1), dan tanggal pengembalian box.",
   "Selesaikan pembayaran QRIS dan tunggu admin mengonfirmasi pembayaran.",
   "Tim Serah.in datang langsung ke lokasi Anda untuk merangkai dan menghias seserahan di tempat.",

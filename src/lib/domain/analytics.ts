@@ -4,6 +4,7 @@ export interface PaymentAnalyticsInput {
   id: string;
   amount: number;
   payment_status: string;
+  orderStatus?: string | null;
   created_at: string;
   paid_at?: string | null;
   orderNumber?: string;
@@ -18,6 +19,7 @@ export interface PaymentBucket {
   paidCount: number;
   unpaidCount: number;
   paidAmount: number;
+  unpaidAmount: number;
   totalAmount: number;
 }
 
@@ -261,6 +263,7 @@ export function buildPaymentPeriodReport<T extends PaymentAnalyticsInput>(
     if (range.startDate && (!dt || dt < range.startDate)) continue;
     if (range.endDate && (!dt || dt > range.endDate)) continue;
     filteredPayments.push(pay);
+    if (pay.orderStatus === "cancelled") continue;
     const amount = Number(pay.amount || 0);
     if (isPaymentSettled(pay.payment_status)) {
       paidCount += 1;
@@ -284,6 +287,7 @@ export function buildPaymentPeriodReport<T extends PaymentAnalyticsInput>(
       paidCount: 0,
       unpaidCount: 0,
       paidAmount: 0,
+      unpaidAmount: 0,
       totalAmount: 0,
     };
     buckets.push(b);
@@ -303,6 +307,7 @@ export function buildPaymentPeriodReport<T extends PaymentAnalyticsInput>(
       addBucket(toIsoDate(d), formatDayMonth(d));
     }
     for (const pay of filteredPayments) {
+      if (pay.orderStatus === "cancelled") continue;
       const dt = getEffectiveDate(pay);
       if (!dt) continue;
       const b = addBucket(toIsoDate(dt), formatDayMonth(dt));
@@ -314,6 +319,7 @@ export function buildPaymentPeriodReport<T extends PaymentAnalyticsInput>(
         b.paidAmount += amount;
       } else {
         b.unpaidCount += 1;
+        b.unpaidAmount += amount;
       }
     }
   } else if (
@@ -339,6 +345,7 @@ export function buildPaymentPeriodReport<T extends PaymentAnalyticsInput>(
       ranges.push({ start: s, end: e, bucket: addBucket(toIsoDate(s), label) });
     }
     for (const pay of filteredPayments) {
+      if (pay.orderStatus === "cancelled") continue;
       const dt = getEffectiveDate(pay);
       if (!dt) continue;
       const slot = ranges.find((r) => dt >= r.start && dt <= r.end);
@@ -351,6 +358,7 @@ export function buildPaymentPeriodReport<T extends PaymentAnalyticsInput>(
         slot.bucket.paidAmount += amount;
       } else {
         slot.bucket.unpaidCount += 1;
+        slot.bucket.unpaidAmount += amount;
       }
     }
   } else if (range.period === "tahun") {
@@ -359,6 +367,7 @@ export function buildPaymentPeriodReport<T extends PaymentAnalyticsInput>(
       addBucket(`${year}-${String(m + 1).padStart(2, "0")}`, MONTH_SHORT_ID[m]);
     }
     for (const pay of filteredPayments) {
+      if (pay.orderStatus === "cancelled") continue;
       const dt = getEffectiveDate(pay);
       if (!dt) continue;
       const key = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}`;
@@ -371,6 +380,7 @@ export function buildPaymentPeriodReport<T extends PaymentAnalyticsInput>(
         b.paidAmount += amount;
       } else {
         b.unpaidCount += 1;
+        b.unpaidAmount += amount;
       }
     }
   } else {
@@ -384,6 +394,7 @@ export function buildPaymentPeriodReport<T extends PaymentAnalyticsInput>(
 
     let earliest = startMonth;
     for (const pay of filteredPayments) {
+      if (pay.orderStatus === "cancelled") continue;
       const dt = getEffectiveDate(pay);
       if (!dt) continue;
       const m = new Date(dt.getFullYear(), dt.getMonth(), 1);
@@ -398,6 +409,7 @@ export function buildPaymentPeriodReport<T extends PaymentAnalyticsInput>(
     }
 
     for (const pay of filteredPayments) {
+      if (pay.orderStatus === "cancelled") continue;
       const dt = getEffectiveDate(pay);
       if (!dt) continue;
       const key = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}`;
@@ -410,8 +422,11 @@ export function buildPaymentPeriodReport<T extends PaymentAnalyticsInput>(
         b.paidAmount += amount;
       } else {
         b.unpaidCount += 1;
+        b.unpaidAmount += amount;
       }
     }
+
+    buckets.sort((a, b) => a.key.localeCompare(b.key));
   }
 
   return {
@@ -422,7 +437,7 @@ export function buildPaymentPeriodReport<T extends PaymentAnalyticsInput>(
     filteredPayments,
     buckets,
     totals: {
-      totalCount: filteredPayments.length,
+      totalCount: paidCount + unpaidCount,
       paidCount,
       unpaidCount,
       totalAmount: Math.round(paidAmount + unpaidAmount),
@@ -476,9 +491,10 @@ export function buildDashboardAudit(
     const buyerKey = (order.user_id || order.customer_email || order.id).toLowerCase();
     buyerOrderCounts.set(buyerKey, (buyerOrderCounts.get(buyerKey) ?? 0) + 1);
 
+    const isCancelled = order.order_status === "cancelled";
     const payment = Array.isArray(order.payments) ? order.payments[0] : null;
     const settled = isPaymentSettled(payment?.payment_status);
-    if (settled) settledOrders += 1;
+    if (settled && !isCancelled) settledOrders += 1;
 
     if (order.order_status === "pending_payment" || order.order_status === "payment_submitted") {
       waiting += 1;
@@ -486,7 +502,7 @@ export function buildDashboardAudit(
       active += 1;
     } else if (order.order_status === "ready" || order.order_status === "completed") {
       done += 1;
-    } else if (order.order_status === "cancelled") {
+    } else if (isCancelled) {
       cancelled += 1;
     }
 
@@ -507,16 +523,19 @@ export function buildDashboardAudit(
       if (bucket) {
         bucket.orderCount += 1;
         bucket.buyers.add(buyerKey);
-        if (settled) {
-          bucket.paidRevenue += Number(order.total || 0);
-        } else {
-          bucket.unpaidCount += 1;
+        if (!isCancelled) {
+          if (settled) {
+            bucket.paidRevenue += Number(order.total || 0);
+          } else {
+            bucket.unpaidCount += 1;
+          }
         }
       }
     }
   }
 
   const totalOrders = orders.length;
+  const nonCancelledOrders = totalOrders - cancelled;
   const pct = (count: number) => (totalOrders > 0 ? Math.round((count / totalOrders) * 100) : 0);
   const totalUnits = seserahanUnits + digitalUnits;
   const orderingBuyers = buyerOrderCounts.size;
@@ -551,7 +570,8 @@ export function buildDashboardAudit(
       registeredBuyers: Math.max(0, registeredBuyers),
       orderingBuyers,
       repeatBuyers,
-      settlementRatePercent: totalOrders > 0 ? Math.round((settledOrders / totalOrders) * 100) : 0,
+      settlementRatePercent:
+        nonCancelledOrders > 0 ? Math.round((settledOrders / nonCancelledOrders) * 100) : 0,
     },
   };
 }

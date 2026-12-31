@@ -16,14 +16,14 @@ const THEME_MAP: Record<string, ThemeStyle> = {
   },
   "tema-kertas-cotton-minimal": {
     bg: "#FFFEFA",
-    accent: "#858175",
+    accent: "#5C5A51",
     ink: "#292B27",
     label: "Cotton Minimal",
     heading: "R & N",
   },
   "tema-senja-dusty-rose": {
     bg: "#FAF2EE",
-    accent: "#A96F63",
+    accent: "#8A5146",
     ink: "#292B27",
     label: "Dusty Rose",
     heading: "D & S",

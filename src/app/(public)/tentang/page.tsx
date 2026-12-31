@@ -12,8 +12,8 @@ export const metadata: Metadata = {
 const STUDIO_STANDARDS = [
   {
     num: "01",
-    title: "Pemeriksaan Pra-Kirim",
-    body: "Setiap box akrilik, nampan kayu, dan pita diperiksa kebersihan serta kelengkapannya sebelum diserahkan kepada penyewa.",
+    title: "Persiapan Pra-Acara",
+    body: "Setiap box akrilik, nampan kayu, dan pita diperiksa kebersihan serta kelengkapannya sebelum tim kami berangkat menghias di lokasi.",
   },
   {
     num: "02",
@@ -45,7 +45,7 @@ export default function TentangPage() {
             Tenang, Terukur, dan Berkelas
           </h1>
           <p className="mt-5 text-[15px] leading-relaxed text-muted">
-            {name} menghadirkan sewa box seserahan bernuansa natural dan layanan undangan digital
+            {name} menghadirkan layanan hias dan sewa seserahan bernuansa natural dan layanan undangan digital
             dalam satu studio yang terarah, agar persiapan lamaran maupun pernikahan terasa lebih
             ringan dijalani.
           </p>

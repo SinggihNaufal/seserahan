@@ -39,17 +39,17 @@ export function OrderCompleteButton({
 
   const title =
     serviceType === "undangan_digital"
-      ? "Konfirmasi Undangan Digital Selesai?"
+      ? "Konfirmasi Pesanan Undangan Selesai?"
       : serviceType === "seserahan"
-        ? "Konfirmasi Hias & Sewa Selesai?"
+        ? "Konfirmasi Hias dan Sewa Selesai?"
         : "Konfirmasi Pesanan Selesai?";
 
   const description =
     serviceType === "undangan_digital"
-      ? "Pastikan website undangan digital sudah sesuai dan link final sudah Anda terima dengan baik."
+      ? "Jika Anda mengonfirmasi pesanan ini, pesanan undangan digital Anda akan langsung berstatus Selesai dan tidak bisa mengajukan revisi lagi. Pastikan tautan, data mempelai, dan tampilan undangan sudah sesuai."
       : serviceType === "seserahan"
-        ? "Pastikan layanan hias & sewa seserahan sudah selesai dengan baik di lokasi acara Anda."
-        : "Pastikan layanan hias & sewa seserahan atau website undangan digital sudah Anda terima dengan baik. Pesanan yang sudah selesai tidak dapat diubah kembali.";
+        ? "Pastikan layanan hias dan sewa seserahan sudah selesai dengan baik di lokasi acara Anda."
+        : "Pastikan layanan hias dan sewa seserahan atau website undangan digital sudah Anda terima dengan baik. Pesanan yang sudah selesai tidak dapat diubah kembali.";
 
   return (
     <>
@@ -68,7 +68,7 @@ export function OrderCompleteButton({
         description={description}
         confirmLabel={
           serviceType === "undangan_digital"
-            ? "Ya, Undangan Selesai"
+            ? "Ya, Konfirmasi Selesai"
             : serviceType === "seserahan"
               ? "Ya, Seserahan Selesai"
               : "Ya, Pesanan Selesai"

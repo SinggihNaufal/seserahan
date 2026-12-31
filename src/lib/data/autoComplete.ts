@@ -119,6 +119,10 @@ export async function syncAutoCompletedOrders<T extends AutoCompleteOrderCandida
         if (isExpired) {
           prevDetails.service_completed_by = "auto_3_days";
           prevDetails.service_completed_at = nowIso;
+          if (svc === "undangan_digital") {
+            delete prevDetails.permintaan_revisi_user;
+            delete prevDetails.waktu_permintaan_revisi;
+          }
           if (plan.overallStatus === "completed") {
             prevDetails.completed_by = "auto_3_days";
             prevDetails.completed_at = nowIso;
@@ -143,8 +147,6 @@ export async function syncAutoCompletedOrders<T extends AutoCompleteOrderCandida
         appliedIds.add(order.id);
       }
     }
-  } else {
-    for (const id of updatesByOrderId.keys()) appliedIds.add(id);
   }
 
   return orders.map((order) => {
@@ -165,6 +167,10 @@ export async function syncAutoCompletedOrders<T extends AutoCompleteOrderCandida
           if (isExpired) {
             nextDetails.service_completed_by = "auto_3_days";
             nextDetails.service_completed_at = nowIso;
+            if (svc === "undangan_digital") {
+              delete nextDetails.permintaan_revisi_user;
+              delete nextDetails.waktu_permintaan_revisi;
+            }
             if (plan.overallStatus === "completed") {
               nextDetails.completed_by = "auto_3_days";
               nextDetails.completed_at = nowIso;

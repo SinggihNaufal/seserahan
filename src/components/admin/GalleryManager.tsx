@@ -9,6 +9,7 @@ import {
 } from "@/app/admin/gallery-actions";
 import type { AdminActionState } from "@/app/admin/actions";
 import type { ManagedGalleryItem } from "@/lib/data/gallery";
+import { isUnoptimizedImageUrl } from "@/lib/domain/orders";
 
 const initialState: AdminActionState = { status: "idle" };
 
@@ -339,7 +340,9 @@ export function GalleryManager({
                   src={item.image}
                   alt={item.alt}
                   fill
+                  quality={75}
                   sizes="(max-width: 639px) 100vw, (max-width: 1279px) 50vw, 25vw"
+                  unoptimized={isUnoptimizedImageUrl(item.image)}
                   className="object-cover"
                 />
                 <div className="absolute top-2.5 right-2.5 left-2.5 flex items-center justify-between gap-1.5">

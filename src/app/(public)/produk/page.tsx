@@ -10,7 +10,7 @@ import { getBusinessConfig } from "@/lib/supabase/env";
 export const metadata: Metadata = {
   title: "Produk | Hias dan Sewa Seserahan & Undangan Digital",
   description:
-    "Katalog terpadu sewa box seserahan pernikahan dan layanan undangan digital website dalam satu halaman.",
+    "Katalog terpadu hias dan sewa seserahan pernikahan dan layanan undangan digital website dalam satu halaman.",
 };
 
 export const dynamic = "force-dynamic";
@@ -113,6 +113,7 @@ export default async function UnifiedProdukCatalogPage({
           basePath="/produk"
           categoryParam={filter === "semua" ? undefined : filter}
           initialQuery={q}
+          initialSort={sort}
           totalCount={result.totalCount}
           suggestions={suggestions}
         />
@@ -146,6 +147,7 @@ export default async function UnifiedProdukCatalogPage({
           />
         ) : (
           <>
+            <h2 className="sr-only">Daftar Produk</h2>
             <ProductGrid products={result.products} />
             {result.totalPages > 1 ? (
               <nav

@@ -49,7 +49,8 @@ export function CategoryFeature() {
                 src={item.image}
                 alt={item.alt}
                 fill
-                sizes="(max-width: 767px) 50vw, 560px"
+                quality={75}
+                sizes="(max-width: 767px) 50vw, 500px"
                 className="object-cover saturate-[0.78] transition-transform duration-500 ease-[var(--ease-atelier)] group-hover:scale-[1.04]"
               />
               <div

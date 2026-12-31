@@ -5,7 +5,12 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth/guards";
 import { getUserCart } from "@/lib/data/cart";
-import { filterSelectedCartItems, summarizeCart } from "@/lib/domain/orders";
+import {
+  DEFAULT_DIGITAL_TERMS,
+  DEFAULT_RENTAL_TERMS,
+  filterSelectedCartItems,
+  summarizeCart,
+} from "@/lib/domain/orders";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -78,6 +83,7 @@ export async function addToCartAction(input: {
     };
   }
 
+  let cartItemId: string;
   if (existing?.id) {
     const nextQty = Math.min(50, existing.quantity + parsed.data.quantity);
     const { error } = await supabase
@@ -89,17 +95,23 @@ export async function addToCartAction(input: {
     if (error) {
       return { status: "error", message: "Gagal memperbarui jumlah item di keranjang." };
     }
+    cartItemId = existing.id;
   } else {
-    const { error } = await supabase.from("cart_items").insert({
-      user_id: user.id,
-      product_id: parsed.data.productId,
-      variant_id: variantId,
-      quantity: parsed.data.quantity,
-    });
+    const { data: inserted, error } = await supabase
+      .from("cart_items")
+      .insert({
+        user_id: user.id,
+        product_id: parsed.data.productId,
+        variant_id: variantId,
+        quantity: parsed.data.quantity,
+      })
+      .select("id")
+      .single();
 
-    if (error) {
+    if (error || !inserted?.id) {
       return { status: "error", message: "Gagal menambahkan produk ke keranjang." };
     }
+    cartItemId = inserted.id;
   }
 
   revalidatePath("/", "layout");
@@ -107,7 +119,7 @@ export async function addToCartAction(input: {
   revalidatePath("/checkout");
 
   if (input.redirectToCheckout) {
-    redirect("/checkout");
+    redirect(`/checkout?items=${encodeURIComponent(cartItemId)}`);
   }
 
   return { status: "success", message: "Produk berhasil ditambahkan ke keranjang." };
@@ -299,7 +311,6 @@ export async function createCartOrderAction(
       return {
         status: "error",
         message:
-          error?.message ||
           "Pesanan belum dapat dibuat. Pastikan produk di keranjang masih aktif dan coba lagi.",
       };
     }
@@ -315,7 +326,11 @@ export async function createCartOrderAction(
     }
 
     const admin = createAdminClient();
-    const dateTag = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+    const dateTag = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Jakarta",
+    })
+      .format(new Date())
+      .replace(/-/g, "");
     orderNumber = `WA-${dateTag}-${randomBytes(3).toString("hex").toUpperCase()}`;
 
     const { data: orderRow, error: ordErr } = await admin
@@ -359,7 +374,11 @@ export async function createCartOrderAction(
         product_name_snapshot: item.product.name,
         variant_name_snapshot: item.variant?.name || "Paket Standar",
         product_type_snapshot: item.product.product_type,
-        terms_snapshot: item.product.terms_conditions || "",
+        terms_snapshot:
+          item.product.terms_conditions?.trim() ||
+          (item.product.product_type === "undangan_digital"
+            ? DEFAULT_DIGITAL_TERMS
+            : DEFAULT_RENTAL_TERMS),
         unit_price: unitPrice,
         quantity: item.quantity,
         line_total: unitPrice * item.quantity,
@@ -392,7 +411,7 @@ export async function createCartOrderAction(
       };
     }
 
-    await admin
+    const { error: deleteCartErr } = await admin
       .from("cart_items")
       .delete()
       .eq("user_id", user.id)
@@ -400,6 +419,9 @@ export async function createCartOrderAction(
         "id",
         selectedItems.map((i) => i.id)
       );
+    if (deleteCartErr) {
+      console.warn("failed to clear checked-out cart items", user.id, deleteCartErr.message);
+    }
   }
 
   revalidatePath("/", "layout");

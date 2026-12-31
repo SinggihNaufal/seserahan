@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth/guards";
 import { slugify } from "@/lib/domain/orders";
@@ -49,6 +49,7 @@ async function uploadGalleryPhoto(file: File, titleSlug: string): Promise<string
 }
 
 function revalidateGalleryPaths() {
+  revalidateTag("gallery", { expire: 0 });
   revalidatePath("/admin/galeri");
   revalidatePath("/admin/log-aktivitas");
   revalidatePath("/galeri");
@@ -100,7 +101,23 @@ export async function saveGalleryItemAction(
     };
   }
 
+  const supabase = await createClient();
   const isDigital = parsed.data.category === "undangan_digital";
+  let ctaLabel = isDigital ? "Lihat Undangan Digital" : "Lihat Hias dan Sewa Seserahan";
+  let ctaHref = isDigital ? "/produk?kategori=undangan-digital" : "/produk?kategori=seserahan";
+
+  if (id) {
+    const { data: existing } = await supabase
+      .from("gallery_items")
+      .select("category, cta_label, cta_href")
+      .eq("id", id)
+      .maybeSingle();
+    if (existing && existing.category === parsed.data.category) {
+      if (existing.cta_label?.trim()) ctaLabel = existing.cta_label.trim();
+      if (existing.cta_href?.trim()) ctaHref = existing.cta_href.trim();
+    }
+  }
+
   const payload = {
     title: parsed.data.title,
     category: parsed.data.category,
@@ -108,13 +125,12 @@ export async function saveGalleryItemAction(
     alt_text: parsed.data.title,
     palette: parsed.data.palette,
     material_note: parsed.data.materialNote,
-    cta_label: isDigital ? "Lihat Undangan Digital" : "Lihat Hias dan Sewa Seserahan",
-    cta_href: isDigital ? "/produk?kategori=undangan-digital" : "/produk?kategori=seserahan",
+    cta_label: ctaLabel,
+    cta_href: ctaHref,
     sort_order: parsed.data.sortOrder,
     is_active: parsed.data.isActive,
   };
 
-  const supabase = await createClient();
   const { data: saved, error } = id
     ? await supabase
         .from("gallery_items")

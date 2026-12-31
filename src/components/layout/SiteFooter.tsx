@@ -61,14 +61,6 @@ export function SiteFooter() {
                   href="/produk"
                   className="inline-block py-0.5 transition-colors hover:text-[#f4f1e8]"
                 >
-                  Koleksi Pilihan
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/produk"
-                  className="inline-block py-0.5 transition-colors hover:text-[#f4f1e8]"
-                >
                   Semua Produk
                 </Link>
               </li>

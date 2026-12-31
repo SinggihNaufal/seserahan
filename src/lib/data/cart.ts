@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import type { CartItemWithProduct } from "@/types/database";
@@ -10,7 +11,7 @@ export interface CartFetchResult {
   items: CartItemWithProduct[];
 }
 
-export async function getUserCartCount(userId: string): Promise<number> {
+export const getUserCartCount = cache(async (userId: string): Promise<number> => {
   if (!isSupabaseConfigured()) return 0;
   try {
     const supabase = await createClient();
@@ -23,7 +24,7 @@ export async function getUserCartCount(userId: string): Promise<number> {
   } catch {
     return 0;
   }
-}
+});
 
 export async function getUserCart(userId: string): Promise<CartFetchResult> {
   if (!isSupabaseConfigured()) {

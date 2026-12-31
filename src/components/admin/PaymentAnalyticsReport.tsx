@@ -5,7 +5,6 @@ import { Printer } from "lucide-react";
 import { Sparkline, SparklineAreaChart } from "@/components/admin/Sparkline";
 import { formatDateId, formatRupiah, PAYMENT_STATUS_LABELS } from "@/lib/domain/orders";
 import {
-  isPaymentSettled,
   type PaymentAnalyticsInput,
   type PaymentPeriodKey,
   type PaymentPeriodReport,
@@ -25,10 +24,12 @@ export function PaymentAnalyticsReport({
   report,
   statusFilter,
   printedAtLabel,
+  businessName,
 }: {
   report: PaymentPeriodReport<PaymentAnalyticsInput>;
   statusFilter: string;
   printedAtLabel: string;
+  businessName: string;
 }) {
   const { buckets, totals, period, rangeLabel, startDateIso, endDateIso, filteredPayments } = report;
 
@@ -47,6 +48,7 @@ export function PaymentAnalyticsReport({
   const paidCountSeries = buckets.map((b) => b.paidCount);
   const unpaidCountSeries = buckets.map((b) => b.unpaidCount);
   const paidAmountSeries = buckets.map((b) => b.paidAmount);
+  const unpaidAmountSeries = buckets.map((b) => b.unpaidAmount);
   const taxSeries = buckets.map((b) => Math.round(b.paidAmount * 0.005));
 
   return (
@@ -54,7 +56,7 @@ export function PaymentAnalyticsReport({
       <div className="hidden border-b-2 border-charcoal pb-4 print:block">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p className="font-serif text-3xl font-medium text-charcoal">Serah.in</p>
+            <p className="font-serif text-3xl font-medium text-charcoal">{businessName}</p>
             <h1 className="mt-1 text-lg font-semibold text-charcoal">
               Laporan Transaksi & Rekapitulasi Pajak
             </h1>
@@ -192,11 +194,11 @@ export function PaymentAnalyticsReport({
           </div>
           <Sparkline
             id="pay-kpi-unpaid"
-            values={unpaidCountSeries}
+            values={unpaidAmountSeries}
             stroke="#c99a92"
             width={72}
             height={32}
-            ariaLabel="Sparkline transaksi belum terbayar"
+            ariaLabel="Sparkline nominal belum terbayar"
           />
         </div>
 
@@ -294,10 +296,11 @@ export function PaymentAnalyticsReport({
               </tr>
             ) : (
               filteredPayments.map((pay, idx) => {
-                const settled = isPaymentSettled(pay.payment_status);
                 const statusLabel =
-                  PAYMENT_STATUS_LABELS[pay.payment_status as PaymentStatus] ||
-                  pay.payment_status;
+                  pay.orderStatus === "cancelled"
+                    ? "Dibatalkan"
+                    : PAYMENT_STATUS_LABELS[pay.payment_status as PaymentStatus] ||
+                      pay.payment_status;
                 return (
                   <tr key={pay.id} className="print-avoid-break">
                     <td className="px-2 py-1.5 tabular-nums">{idx + 1}</td>
@@ -309,7 +312,7 @@ export function PaymentAnalyticsReport({
                     </td>
                     <td className="px-2 py-1.5">{pay.customerName || "Customer"}</td>
                     <td className="px-2 py-1.5 uppercase">{pay.method || "QRIS"}</td>
-                    <td className="px-2 py-1.5">{settled ? statusLabel : "Belum Lunas"}</td>
+                    <td className="px-2 py-1.5">{statusLabel}</td>
                     <td className="px-2 py-1.5 text-right font-medium tabular-nums">
                       {formatRupiah(Number(pay.amount || 0))}
                     </td>
@@ -341,7 +344,7 @@ export function PaymentAnalyticsReport({
         <div className="print-avoid-break mt-10 flex justify-end">
           <div className="w-56 text-center text-xs">
             <p className="text-muted">{printedAtLabel}</p>
-            <p className="mt-1 font-medium text-charcoal">Penanggung Jawab Serah.in</p>
+            <p className="mt-1 font-medium text-charcoal">Penanggung Jawab {businessName}</p>
             <div className="mt-14 border-t border-charcoal pt-1 text-muted">
               Tanda Tangan & Nama Terang
             </div>

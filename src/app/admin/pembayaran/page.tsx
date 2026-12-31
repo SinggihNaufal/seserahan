@@ -8,6 +8,7 @@ import {
   type PaymentAnalyticsInput,
 } from "@/lib/domain/analytics";
 import { formatDateId, formatRupiah } from "@/lib/domain/orders";
+import { getBusinessConfig } from "@/lib/supabase/env";
 import { PaymentAnalyticsReport } from "@/components/admin/PaymentAnalyticsReport";
 import { PaymentConfirmButton } from "@/components/admin/PaymentConfirmButton";
 import { PaymentStatusBadge } from "@/components/ui/OrderStatusBadge";
@@ -34,7 +35,9 @@ export default async function AdminPaymentsPage({
 
   const { data: payments } = await supabase
     .from("payments")
-    .select("*, order:orders(id, order_number, customer_name)")
+    .select(
+      "id, order_id, amount, payment_status, is_demo, paid_at, created_at, order:orders(id, order_number, customer_name, order_status)"
+    )
     .order("created_at", { ascending: false });
 
   const normalizedPayments = (payments ?? []).map((pay) => {
@@ -44,6 +47,7 @@ export default async function AdminPaymentsPage({
       orderId: ord?.id ? String(ord.id) : "",
       orderNumber: ord?.order_number ? String(ord.order_number) : "",
       customerName: ord?.customer_name ? String(ord.customer_name) : "Customer",
+      orderStatus: ord?.order_status ? String(ord.order_status) : null,
       method: "QRIS",
     } as PaymentAnalyticsInput & {
       orderId: string;
@@ -58,8 +62,9 @@ export default async function AdminPaymentsPage({
   });
 
   const periodPayments = report.filteredPayments;
-  const paidList = periodPayments.filter((p) => isPaymentSettled(p.payment_status));
-  const unpaidList = periodPayments.filter((p) => !isPaymentSettled(p.payment_status));
+  const activePeriodPayments = periodPayments.filter((p) => p.orderStatus !== "cancelled");
+  const paidList = activePeriodPayments.filter((p) => isPaymentSettled(p.payment_status));
+  const unpaidList = activePeriodPayments.filter((p) => !isPaymentSettled(p.payment_status));
   const list =
     filter === "lunas" ? paidList : filter === "belum" ? unpaidList : periodPayments;
 
@@ -76,6 +81,7 @@ export default async function AdminPaymentsPage({
   }
 
   const printedAtLabel = formatDateId(new Date().toISOString(), true);
+  const businessName = getBusinessConfig().name;
 
   return (
     <div className="space-y-6">
@@ -87,6 +93,7 @@ export default async function AdminPaymentsPage({
         report={report}
         statusFilter={filter}
         printedAtLabel={printedAtLabel}
+        businessName={businessName}
       />
 
       <div className="flex flex-wrap items-center gap-4 border-b border-border print:hidden">
@@ -167,14 +174,20 @@ export default async function AdminPaymentsPage({
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-3">
-                    <PaymentStatusBadge
-                      status={pay.payment_status as PaymentStatus}
-                      isDemo={Boolean(pay.is_demo)}
-                    />
+                    {pay.orderStatus === "cancelled" ? (
+                      <span className="status-badge bg-danger-bg text-danger-ink">
+                        Dibatalkan
+                      </span>
+                    ) : (
+                      <PaymentStatusBadge
+                        status={pay.payment_status as PaymentStatus}
+                        isDemo={Boolean(pay.is_demo)}
+                      />
+                    )}
                     <span className="font-semibold tabular-nums text-charcoal">
                       {formatRupiah(Number(pay.amount))}
                     </span>
-                    {!settled && pay.orderId ? (
+                    {!settled && pay.orderId && pay.orderStatus !== "cancelled" ? (
                       <PaymentConfirmButton
                         paymentId={pay.id}
                         orderId={pay.orderId}

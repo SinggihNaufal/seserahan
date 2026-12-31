@@ -11,7 +11,11 @@ import {
 import { InvitationPreviewCard } from "@/components/catalog/InvitationPreviewCard";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useToast } from "@/components/ui/Toast";
-import { formatRupiah, summarizeCart } from "@/lib/domain/orders";
+import {
+  formatRupiah,
+  isUnoptimizedImageUrl,
+  summarizeCart,
+} from "@/lib/domain/orders";
 import type { CartItemWithProduct } from "@/types/database";
 
 export function CartView({ items }: { items: CartItemWithProduct[] }) {
@@ -125,6 +129,9 @@ export function CartView({ items }: { items: CartItemWithProduct[] }) {
                     alt={item.product.name}
                     fill
                     sizes="112px"
+                    unoptimized={isUnoptimizedImageUrl(
+                      item.product.cover_image || "/images/prod-seserahan-acrylic.jpg"
+                    )}
                     className="object-cover"
                   />
                 )}
@@ -236,7 +243,7 @@ export function CartView({ items }: { items: CartItemWithProduct[] }) {
             ? "Centang minimal satu produk untuk melanjutkan ke checkout."
             : `${
                 summary.hasSeserahan
-                  ? "Pesanan seserahan wajib mengisi tanggal pengembalian saat checkout (denda kerusakan mulai Rp50.000/unit). "
+                  ? "Pesanan seserahan wajib mengisi tanggal pengembalian saat checkout (denda kerusakan Rp50.000/unit). "
                   : ""
               }${
                 summary.hasDigital

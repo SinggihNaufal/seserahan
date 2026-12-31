@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { ArrowLeft, Calendar, ExternalLink, MapPin } from "lucide-react";
 import { WeddingDivider, WeddingRingsMark } from "@/components/ui/BotanicalAccent";
 import { getProductBySlug } from "@/lib/data/catalog";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
 
 const SAMPLE_THEME_COPY: Record<
   string,
@@ -53,6 +55,9 @@ export default async function InvitationLivePreviewPage({
 }) {
   const { slug } = await params;
   const { product } = await getProductBySlug(slug);
+  if (isSupabaseConfigured() && (!product || product.product_type !== "undangan_digital")) {
+    notFound();
+  }
 
   const sample = SAMPLE_THEME_COPY[slug] ?? {
     couple: "Alya & Bima",
@@ -71,7 +76,7 @@ export default async function InvitationLivePreviewPage({
 
   return (
     <div className="min-h-screen bg-ivory">
-      <div className="sticky top-0 z-40 border-b border-border bg-paper/95 backdrop-blur-sm">
+      <div className="sticky top-[72px] z-30 border-b border-border bg-paper/95 backdrop-blur-sm lg:top-[76px]">
         <div className="page-container flex min-h-[60px] flex-wrap items-center justify-between gap-2 py-2">
           <Link
             href="/produk?kategori=undangan-digital"

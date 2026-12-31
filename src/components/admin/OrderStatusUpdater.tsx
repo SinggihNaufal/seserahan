@@ -43,12 +43,12 @@ const SERVICE_COPY: Record<
     readyTarget: "Link Jadi · Konfirmasi Pembeli",
   },
   seserahan: {
-    heading: "Hias & Sewa Seserahan",
+    heading: "Hias dan Sewa Seserahan",
     startButton: "Mulai Hias di Lokasi",
     startTitle: "Mulai Hias di Lokasi?",
     startTarget: "Hias di Lokasi",
     readyButton: "Selesai Hias & Sewa (Tunggu Pembeli)",
-    readyTitle: "Tandai Hias & Sewa Selesai?",
+    readyTitle: "Tandai Hias dan Sewa Selesai?",
     readyTarget: "Menunggu Konfirmasi Pembeli",
   },
 };
@@ -234,6 +234,23 @@ export function OrderStatusUpdater({
                       className="button-primary w-full"
                     >
                       {copy.readyButton}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={pending}
+                      onClick={() =>
+                        setConfirmTarget({
+                          status: "cancelled",
+                          serviceType: type,
+                          title: `Batalkan ${copy.heading}?`,
+                          description: `Batalkan layanan ${copy.heading} pada pesanan ${orderNumber}? Tindakan ini tidak dapat dikembalikan.`,
+                          confirmLabel: "Ya, Batalkan",
+                          destructive: true,
+                        })
+                      }
+                      className="button-secondary w-full text-xs text-danger-ink"
+                    >
+                      Batalkan {copy.heading}
                     </button>
                   </div>
                 ) : null}

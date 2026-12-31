@@ -12,7 +12,7 @@ import { DEFAULT_DIGITAL_TERMS, DEFAULT_RENTAL_TERMS } from "@/lib/domain/orders
 export const metadata: Metadata = {
   title: "Ketentuan Sewa & Layanan",
   description:
-    "Ketentuan resmi sewa box seserahan dan masa aktif hosting undangan digital maksimal 1 tahun.",
+    "Ketentuan resmi hias dan sewa seserahan serta masa aktif hosting undangan digital maksimal 1 tahun.",
 };
 
 export default function KetentuanPage() {

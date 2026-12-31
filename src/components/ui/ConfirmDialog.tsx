@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -14,8 +14,7 @@ interface ConfirmDialogProps {
   onCancel: () => void;
 }
 
-export function ConfirmDialog({
-  open,
+function ConfirmDialogInner({
   title,
   description,
   confirmLabel = "Ya, lanjutkan",
@@ -24,25 +23,27 @@ export function ConfirmDialog({
   pending = false,
   onConfirm,
   onCancel,
-}: ConfirmDialogProps) {
+}: Omit<ConfirmDialogProps, "open">) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const descId = useId();
 
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
-
-    if (open && !dialog.open) {
+    if (!dialog.open) {
       dialog.showModal();
-    } else if (!open && dialog.open) {
-      dialog.close();
     }
-  }, [open]);
+    return () => {
+      if (dialog.open) dialog.close();
+    };
+  }, []);
 
   return (
     <dialog
       ref={dialogRef}
-      aria-labelledby="confirm-dialog-title"
-      aria-describedby="confirm-dialog-desc"
+      aria-labelledby={titleId}
+      aria-describedby={descId}
       onCancel={(e) => {
         e.preventDefault();
         if (!pending) onCancel();
@@ -52,10 +53,10 @@ export function ConfirmDialog({
       }}
       className="m-auto w-[calc(100%-2rem)] max-w-md rounded-[18px] border border-border bg-paper p-6 text-charcoal shadow-xl"
     >
-      <h2 id="confirm-dialog-title" className="editorial-heading text-2xl">
+      <h2 id={titleId} className="editorial-heading text-2xl">
         {title}
       </h2>
-      <p id="confirm-dialog-desc" className="mt-2 text-sm leading-relaxed text-muted">
+      <p id={descId} className="mt-2 text-sm leading-relaxed text-muted">
         {description}
       </p>
       <div className="mt-6 flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
@@ -81,5 +82,21 @@ export function ConfirmDialog({
         </button>
       </div>
     </dialog>
+  );
+}
+
+export function ConfirmDialog(props: ConfirmDialogProps) {
+  if (!props.open) return null;
+  return (
+    <ConfirmDialogInner
+      title={props.title}
+      description={props.description}
+      confirmLabel={props.confirmLabel}
+      cancelLabel={props.cancelLabel}
+      destructive={props.destructive}
+      pending={props.pending}
+      onConfirm={props.onConfirm}
+      onCancel={props.onCancel}
+    />
   );
 }

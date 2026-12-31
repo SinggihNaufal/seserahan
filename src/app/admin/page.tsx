@@ -1,27 +1,21 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import {
+  AdminOrdersTable,
+  buildAdminOrderRowData,
+} from "@/components/admin/AdminOrdersTable";
+import { AuditCharts } from "@/components/admin/AuditCharts";
+import { Sparkline } from "@/components/admin/Sparkline";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { requireAdmin } from "@/lib/auth/guards";
 import { syncAutoCompletedOrders } from "@/lib/data/autoComplete";
-import { createClient } from "@/lib/supabase/server";
 import {
   buildDashboardAudit,
   isPaymentSettled,
   type DashboardOrderInput,
 } from "@/lib/domain/analytics";
-import {
-  extractOrderServiceLifecycles,
-  formatDateId,
-  formatRupiah,
-  getOrderServiceScopeFromItems,
-} from "@/lib/domain/orders";
-import { AuditCharts } from "@/components/admin/AuditCharts";
-import { Sparkline } from "@/components/admin/Sparkline";
-import {
-  OrderStatusBadge,
-  PaymentStatusBadge,
-} from "@/components/ui/OrderStatusBadge";
-import { EmptyState } from "@/components/ui/EmptyState";
-import type { OrderStatus, PaymentStatus } from "@/types/database";
+import { formatRupiah } from "@/lib/domain/orders";
+import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
   title: "Admin Dashboard",
@@ -39,6 +33,8 @@ export default async function AdminDashboardPage() {
     customer_name: string;
     customer_phone: string;
     return_date?: string | null;
+    return_status?: string | null;
+    damage_fee?: number | null;
     updated_at?: string | null;
     order_items?: {
       id?: string;
@@ -53,7 +49,7 @@ export default async function AdminDashboardPage() {
     supabase
       .from("orders")
       .select(
-        "id, user_id, order_number, customer_name, customer_email, customer_phone, total, order_status, return_date, created_at, updated_at, order_items(id, quantity, product_type_snapshot, custom_details), payments(payment_status, is_demo, amount)"
+        "id, user_id, order_number, customer_name, customer_email, customer_phone, total, order_status, return_date, return_status, damage_fee, created_at, updated_at, order_items(id, quantity, product_type_snapshot, custom_details), payments(payment_status, is_demo, amount)"
       )
       .order("created_at", { ascending: false }),
     supabase
@@ -78,13 +74,16 @@ export default async function AdminDashboardPage() {
   const registeredBuyers = buyersRes.count ?? 0;
   const audit = buildDashboardAudit(allOrders, registeredBuyers);
 
-  const waitingCount = allOrders.filter((o) => o.order_status === "pending_payment").length;
+  const waitingCount = allOrders.filter(
+    (o) => o.order_status === "pending_payment" || o.order_status === "payment_submitted"
+  ).length;
   const paidOrders = allOrders.filter((o) => {
+    if (o.order_status === "cancelled") return false;
     const p = Array.isArray(o.payments) ? o.payments[0] : null;
     return isPaymentSettled(p?.payment_status);
   });
   const paidRevenue = paidOrders.reduce((sum, o) => sum + Number(o.total || 0), 0);
-  const recent = allOrders.slice(0, 5);
+  const recentRows = allOrders.slice(0, 5).map(buildAdminOrderRowData);
 
   const orderSeries = audit.monthlyTrend.map((b) => b.orderCount);
   const unpaidSeries = audit.monthlyTrend.map((b) => b.unpaidCount);
@@ -122,7 +121,7 @@ export default async function AdminDashboardPage() {
             <p className="mt-1.5 text-3xl font-semibold tabular-nums text-charcoal">
               {allOrders.length}
             </p>
-            <p className="mt-1 text-xs text-muted">6 bln terakhir</p>
+            <p className="mt-1 text-xs text-muted">Semua periode</p>
           </div>
           <Sparkline
             id="kpi-spark-orders"
@@ -213,164 +212,13 @@ export default async function AdminDashboardPage() {
           </Link>
         </div>
 
-        {recent.length === 0 ? (
+        {recentRows.length === 0 ? (
           <EmptyState
             title="Belum ada pesanan masuk"
             description="Pesanan yang dibuat oleh customer melalui keranjang checkout akan tampil di sini."
           />
         ) : (
-          <>
-            <div className="hidden overflow-hidden rounded-[14px] border border-border bg-paper md:block">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead className="border-b border-border bg-ivory text-xs font-semibold text-muted uppercase">
-                    <tr>
-                      <th className="px-5 py-3">Order</th>
-                      <th className="px-5 py-3">Pembeli</th>
-                      <th className="px-5 py-3">Qty</th>
-                      <th className="px-5 py-3">Status</th>
-                      <th className="px-5 py-3 text-right">Total</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
-                    {recent.map((order) => {
-                      const payment = Array.isArray(order.payments) ? order.payments[0] : null;
-                      const items = Array.isArray(order.order_items) ? order.order_items : [];
-                      const units = items.reduce((sum, it) => sum + Number(it.quantity || 0), 0);
-                      const scope = getOrderServiceScopeFromItems(items);
-                      const lifecycles = extractOrderServiceLifecycles(
-                        order.order_status as OrderStatus,
-                        items,
-                        order.updated_at
-                      );
-                      const isMixedRow = Boolean(
-                        lifecycles.undangan_digital && lifecycles.seserahan
-                      );
-                      return (
-                        <tr key={order.id} className="hover:bg-ivory/60">
-                          <td className="px-5 py-3.5 font-medium">
-                            <Link
-                              href={`/admin/pesanan/${order.id}`}
-                              className="text-deep-sage hover:underline"
-                            >
-                              {order.order_number}
-                            </Link>
-                            <p className="text-xs text-muted">{formatDateId(order.created_at)}</p>
-                          </td>
-                          <td className="px-5 py-3.5">
-                            <p className="font-medium text-charcoal">{order.customer_name}</p>
-                            <p className="text-xs text-muted">
-                              {order.customer_phone} · {order.customer_email}
-                            </p>
-                          </td>
-                          <td className="px-5 py-3.5 text-muted">{units} unit</td>
-                          <td className="px-5 py-3.5">
-                            <div className="flex flex-col items-start gap-1">
-                              {isMixedRow && lifecycles.undangan_digital && lifecycles.seserahan ? (
-                                <>
-                                  <div className="flex flex-wrap items-center gap-1.5">
-                                    <span className="text-[10px] font-medium text-muted uppercase">
-                                      Undangan:
-                                    </span>
-                                    <OrderStatusBadge
-                                      status={lifecycles.undangan_digital.status}
-                                      scope="undangan_digital"
-                                    />
-                                  </div>
-                                  <div className="flex flex-wrap items-center gap-1.5">
-                                    <span className="text-[10px] font-medium text-muted uppercase">
-                                      Seserahan:
-                                    </span>
-                                    <OrderStatusBadge
-                                      status={lifecycles.seserahan.status}
-                                      scope="seserahan"
-                                    />
-                                  </div>
-                                </>
-                              ) : (
-                                <OrderStatusBadge
-                                  status={order.order_status as OrderStatus}
-                                  scope={scope}
-                                />
-                              )}
-                              <PaymentStatusBadge
-                                status={(payment?.payment_status ?? "unpaid") as PaymentStatus}
-                                isDemo={Boolean(payment?.is_demo)}
-                              />
-                            </div>
-                          </td>
-                          <td className="px-5 py-3.5 text-right font-semibold tabular-nums text-charcoal">
-                            {formatRupiah(Number(order.total))}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            <div className="space-y-3 md:hidden">
-              {recent.map((order) => {
-                const payment = Array.isArray(order.payments) ? order.payments[0] : null;
-                const items = Array.isArray(order.order_items) ? order.order_items : [];
-                const scope = getOrderServiceScopeFromItems(items);
-                const lifecycles = extractOrderServiceLifecycles(
-                  order.order_status as OrderStatus,
-                  items,
-                  order.updated_at
-                );
-                const isMixedRow = Boolean(
-                  lifecycles.undangan_digital && lifecycles.seserahan
-                );
-                return (
-                  <Link
-                    key={order.id}
-                    href={`/admin/pesanan/${order.id}`}
-                    className="block space-y-2 rounded-[14px] border border-border bg-paper p-4"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-deep-sage">{order.order_number}</span>
-                      <span className="font-semibold tabular-nums text-charcoal">
-                        {formatRupiah(Number(order.total))}
-                      </span>
-                    </div>
-                    <p className="text-sm font-medium text-charcoal">{order.customer_name}</p>
-                    <p className="text-xs text-muted">{order.customer_phone}</p>
-                    <div className="flex flex-wrap items-center gap-2 pt-1">
-                      {isMixedRow && lifecycles.undangan_digital && lifecycles.seserahan ? (
-                        <>
-                          <span className="text-[10px] font-medium text-muted uppercase">
-                            Undangan:
-                          </span>
-                          <OrderStatusBadge
-                            status={lifecycles.undangan_digital.status}
-                            scope="undangan_digital"
-                          />
-                          <span className="text-[10px] font-medium text-muted uppercase">
-                            Seserahan:
-                          </span>
-                          <OrderStatusBadge
-                            status={lifecycles.seserahan.status}
-                            scope="seserahan"
-                          />
-                        </>
-                      ) : (
-                        <OrderStatusBadge
-                          status={order.order_status as OrderStatus}
-                          scope={scope}
-                        />
-                      )}
-                      <PaymentStatusBadge
-                        status={(payment?.payment_status ?? "unpaid") as PaymentStatus}
-                        isDemo={Boolean(payment?.is_demo)}
-                      />
-                    </div>
-                  </Link>
-                );
-              })}
-            </div>
-          </>
+          <AdminOrdersTable rows={recentRows} />
         )}
       </section>
     </div>

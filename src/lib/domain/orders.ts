@@ -51,6 +51,7 @@ export const DEFAULT_RENTAL_TERMS = [
   "Denda kerusakan ringan/sedang box atau properti Rp50.000 per unit.",
   "Biaya keterlambatan pengembalian Rp25.000 per hari per set.",
   "Barang hilang atau pecah total dikenakan penggantian sesuai harga unit.",
+  "Setelah layanan dan pengembalian selesai ditandai admin, pesanan otomatis selesai dalam 3 hari jika pembeli belum mengonfirmasi.",
 ].join("\n");
 
 export const DEFAULT_DIGITAL_TERMS = [
@@ -58,6 +59,7 @@ export const DEFAULT_DIGITAL_TERMS = [
   "Setelah selesai dikerjakan, admin mengirimkan link website undangan jadi melalui Detail Pesanan.",
   "Revisi data dan teks dilayani sesuai kuota paket yang dipilih.",
   "Masa aktif hosting website undangan digital maksimal 1 tahun sejak tanggal publikasi atau acara.",
+  "Setelah link website jadi dikirim admin tanpa revisi tertunda, pesanan otomatis selesai dalam 3 hari jika pembeli belum mengonfirmasi atau mengajukan revisi.",
 ].join("\n");
 
 export function getProductTerms(productType: ProductType, customTerms?: string | null): string[] {
@@ -495,6 +497,25 @@ export function getInvitationPreviewHref(product: {
     return { href: raw, isExternal: false };
   }
   return { href: `/undangan/${product.slug}`, isExternal: false };
+}
+
+export function isUnoptimizedImageUrl(url: string): boolean {
+  const clean = String(url || "").trim();
+  if (!clean) return false;
+  if (clean.startsWith("/")) return false;
+  if (!/^https?:\/\//i.test(clean)) return true;
+  const rawBase = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  if (!rawBase) return true;
+  try {
+    const supabaseHost = new URL(rawBase).hostname;
+    const parsed = new URL(clean);
+    return !(
+      parsed.hostname === supabaseHost &&
+      parsed.pathname.startsWith("/storage/v1/object/public/")
+    );
+  } catch {
+    return true;
+  }
 }
 
 export const MAX_PRODUCT_IMAGES = 7;

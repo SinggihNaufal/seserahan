@@ -44,6 +44,7 @@ export function CatalogControls({
   basePath,
   categoryParam,
   initialQuery = "",
+  initialSort,
   suggestions = [],
 }: CatalogControlsProps) {
   const router = useRouter();
@@ -54,6 +55,15 @@ export function CatalogControls({
   const wrapperRef = useRef<HTMLDivElement>(null);
   const lastCommittedRef = useRef(initialQuery.trim());
 
+  // Sync input when URL query resets externally (e.g. "Reset Filter Produk" or navbar category click).
+  useEffect(() => {
+    const trimmedInitial = initialQuery.trim();
+    if (trimmedInitial !== lastCommittedRef.current) {
+      lastCommittedRef.current = trimmedInitial;
+      setQuery(initialQuery);
+    }
+  }, [initialQuery]);
+
   const matches = useMemo(
     () => filterCatalogSuggestions(suggestions, query, 6),
     [suggestions, query]
@@ -62,6 +72,7 @@ export function CatalogControls({
   function buildUrl(nextQuery: string) {
     const params = new URLSearchParams();
     if (categoryParam) params.set("kategori", categoryParam);
+    if (initialSort && initialSort !== "newest") params.set("sort", initialSort);
     if (nextQuery.trim()) params.set("q", nextQuery.trim());
     const qs = params.toString();
     return qs ? `${basePath}?${qs}` : basePath;

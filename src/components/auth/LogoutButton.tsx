@@ -8,10 +8,14 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 export function LogoutButton({
   className,
   iconClassName = "h-4 w-4 shrink-0",
+  title,
+  ariaLabel,
   onBeforeOpen,
 }: {
   className: string;
   iconClassName?: string;
+  title?: string;
+  ariaLabel?: string;
   onBeforeOpen?: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -27,6 +31,8 @@ export function LogoutButton({
     <>
       <button
         type="button"
+        title={title}
+        aria-label={ariaLabel}
         onClick={() => {
           onBeforeOpen?.();
           setOpen(true);

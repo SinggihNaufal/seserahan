@@ -20,8 +20,8 @@ export function HeroSection() {
               <em className="font-normal text-deep-sage italic">made meaningful.</em>
             </h1>
             <p className="mb-4 max-w-[420px] text-[11px] leading-relaxed text-muted sm:mb-7 sm:text-sm md:text-[15px]">
-              Temukan sentuhan istimewa untuk merayakan hari yang paling berarti. Dari seserahan
-              sewa yang rapi hingga undangan digital yang bercerita.
+              Temukan sentuhan istimewa untuk merayakan hari yang paling berarti. Dari hias dan sewa
+              seserahan yang rapi hingga undangan digital yang bercerita.
             </p>
             <div className="flex flex-wrap items-center gap-2 sm:gap-3">
               <Link
@@ -39,9 +39,9 @@ export function HeroSection() {
             </div>
           </div>
 
-          <div className="relative ml-auto w-full max-w-[175px] pb-3 sm:max-w-[290px] sm:pb-5 md:max-w-[340px] lg:max-w-[440px] lg:pb-7">
+          <div className="relative ml-auto w-full max-w-[175px] pb-5 sm:max-w-[290px] sm:pb-6 md:max-w-[340px] lg:max-w-[440px] lg:pb-7">
             <CornerBotanical className="absolute -top-6 -right-8 hidden h-40 w-40 text-sage/25 lg:block" />
-            <div className="relative ml-auto w-[92%] sm:w-[88%] lg:w-[84%]">
+            <div className="relative ml-auto w-[84%]">
               <div
                 aria-hidden="true"
                 className="absolute inset-0 translate-x-1.5 translate-y-1.5 rounded-[48%_48%_8px_8px] border border-[#aab09c] sm:translate-x-2.5 sm:translate-y-2.5 lg:translate-x-3 lg:translate-y-3"
@@ -58,11 +58,11 @@ export function HeroSection() {
                 />
               </div>
             </div>
-            <div className="absolute bottom-0 left-0 z-10 hidden w-[176px] border border-border bg-paper px-3.5 py-2.5 shadow-[0_14px_40px_rgba(48,54,40,0.09)] sm:block md:w-[204px] md:px-4 md:py-3.5 lg:w-[228px] lg:px-5 lg:py-5">
-              <strong className="block font-serif text-[18px] leading-tight font-medium text-deep-sage italic md:text-[21px] lg:text-[26px]">
+            <div className="absolute bottom-0 left-0 z-10 w-[104px] border border-border bg-paper px-2 py-1.5 shadow-[0_10px_28px_rgba(48,54,40,0.09)] sm:w-[176px] sm:px-3.5 sm:py-2.5 sm:shadow-[0_14px_40px_rgba(48,54,40,0.09)] md:w-[204px] md:px-4 md:py-3.5 lg:w-[228px] lg:px-5 lg:py-5">
+              <strong className="block font-serif text-[11px] leading-tight font-medium text-deep-sage italic sm:text-[18px] md:text-[21px] lg:text-[26px]">
                 A day to remember
               </strong>
-              <small className="mt-1 block text-[8px] tracking-[0.12em] text-muted uppercase lg:text-[9px]">
+              <small className="mt-0.5 block text-[5.5px] leading-[1.25] tracking-[0.06em] text-muted uppercase sm:mt-1 sm:text-[8px] sm:tracking-[0.12em] lg:text-[9px]">
                 Hias dan sewa seserahan · Undangan digital
               </small>
             </div>

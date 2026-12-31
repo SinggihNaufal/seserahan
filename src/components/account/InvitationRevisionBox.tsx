@@ -1,10 +1,12 @@
 "use client";
 
 import { useActionState, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   submitInvitationRevisionRequestAction,
   type ProfileActionState,
 } from "@/app/(protected)/akun/actions";
+import { OrderCompleteButton } from "@/components/account/OrderCompleteButton";
 import { formatDateId } from "@/lib/domain/orders";
 
 const initialState: ProfileActionState = { status: "idle" };
@@ -15,13 +17,22 @@ export function InvitationRevisionBox({
   revisionsUsed,
   pendingRequest,
   pendingRequestedAt,
+  isCompleted = false,
+  isCancelled = false,
+  canConfirm = false,
+  autoCompleteText = null,
 }: {
   orderNumber: string;
   revisionQuota: number;
   revisionsUsed: number;
   pendingRequest: string;
   pendingRequestedAt: string;
+  isCompleted?: boolean;
+  isCancelled?: boolean;
+  canConfirm?: boolean;
+  autoCompleteText?: string | null;
 }) {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -31,6 +42,7 @@ export function InvitationRevisionBox({
       if (res.status === "success") {
         formRef.current?.reset();
         setOpen(false);
+        router.refresh();
       }
       return res;
     },
@@ -38,6 +50,26 @@ export function InvitationRevisionBox({
   );
 
   const remaining = Math.max(0, revisionQuota - revisionsUsed);
+
+  if (isCancelled) {
+    return (
+      <div className="border-t border-border pt-4">
+        <p className="rounded-xl bg-danger-bg px-4 py-3 text-xs font-medium text-danger-ink">
+          Pesanan undangan digital telah dibatalkan.
+        </p>
+      </div>
+    );
+  }
+
+  if (isCompleted) {
+    return (
+      <div className="border-t border-border pt-4">
+        <p className="rounded-xl bg-success-bg px-4 py-3 text-xs font-medium text-success-ink">
+          Pesanan undangan digital sudah selesai. Pengajuan revisi sudah ditutup.
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-3 border-t border-border pt-4">
@@ -68,19 +100,39 @@ export function InvitationRevisionBox({
         </div>
       ) : null}
 
-      {remaining === 0 ? (
-        <p className="text-xs text-muted">
-          Kuota revisi sesuai paket sudah terpakai semua. Hubungi WhatsApp studio bila butuh
-          perubahan tambahan.
-        </p>
-      ) : !open ? (
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          className="button-secondary text-sm"
-        >
-          {pendingRequest ? "Perbarui Permintaan Revisi" : "Ajukan Revisi Undangan"}
-        </button>
+      {!open ? (
+        <div className="space-y-3">
+          {autoCompleteText ? (
+            <p className="rounded-xl bg-ivory px-4 py-3 text-xs leading-relaxed text-muted">
+              {autoCompleteText}
+            </p>
+          ) : null}
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            {canConfirm ? (
+              <OrderCompleteButton
+                orderNumber={orderNumber}
+                serviceType="undangan_digital"
+                label="Konfirmasi Pesanan"
+                className="button-primary text-sm"
+              />
+            ) : null}
+
+            {remaining > 0 ? (
+              <button
+                type="button"
+                onClick={() => setOpen(true)}
+                className="button-secondary text-sm"
+              >
+                {pendingRequest ? "Perbarui Permintaan Revisi" : "Ajukan Revisi Undangan"}
+              </button>
+            ) : (
+              <p className="text-xs text-muted">
+                Kuota revisi sesuai paket sudah terpakai semua.
+              </p>
+            )}
+          </div>
+        </div>
       ) : (
         <form ref={formRef} action={formAction} className="space-y-3">
           <input type="hidden" name="orderNumber" value={orderNumber} />

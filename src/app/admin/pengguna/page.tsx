@@ -27,15 +27,20 @@ export default async function AdminUsersPage({
       .from("profiles")
       .select("id, full_name, phone, role, created_at")
       .order("created_at", { ascending: false }),
-    supabase.from("orders").select("user_id, total"),
+    supabase.from("orders").select("user_id, total, order_status"),
   ]);
 
   const emailMap = new Map<string, string>();
   try {
     const admin = createAdminClient();
-    const { data: authUsers } = await admin.auth.admin.listUsers();
-    for (const u of authUsers.users ?? []) {
-      if (u.email) emailMap.set(u.id, u.email);
+    const perPage = 200;
+    for (let page = 1; page <= 5; page += 1) {
+      const { data: authUsers } = await admin.auth.admin.listUsers({ page, perPage });
+      const batch = authUsers?.users ?? [];
+      for (const u of batch) {
+        if (u.email) emailMap.set(u.id, u.email);
+      }
+      if (batch.length < perPage) break;
     }
   } catch {
     // Email lookup requires SUPABASE_SERVICE_ROLE_KEY; gracefully omit if unavailable.
@@ -43,6 +48,7 @@ export default async function AdminUsersPage({
 
   const statsMap = new Map<string, { count: number; total: number }>();
   for (const ord of orders ?? []) {
+    if (ord.order_status === "cancelled") continue;
     const current = statsMap.get(ord.user_id) ?? { count: 0, total: 0 };
     statsMap.set(ord.user_id, {
       count: current.count + 1,

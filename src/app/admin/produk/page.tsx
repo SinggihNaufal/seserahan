@@ -4,7 +4,11 @@ import Link from "next/link";
 import { ExternalLink } from "lucide-react";
 import { requireAdmin } from "@/lib/auth/guards";
 import { createClient } from "@/lib/supabase/server";
-import { formatRupiah, getInvitationPreviewHref } from "@/lib/domain/orders";
+import {
+  formatRupiah,
+  getInvitationPreviewHref,
+  isUnoptimizedImageUrl,
+} from "@/lib/domain/orders";
 import { InvitationPreviewCard } from "@/components/catalog/InvitationPreviewCard";
 import { ProductDeleteButton } from "@/components/admin/ProductDeleteButton";
 import { ProductFeaturedToggle } from "@/components/admin/ProductFeaturedToggle";
@@ -18,7 +22,27 @@ export const metadata: Metadata = {
 
 export const dynamic = "force-dynamic";
 
-function AdminProductCard({ product }: { product: ProductWithRelations }) {
+function AdminProductCard({
+  product,
+  priority = false,
+}: {
+  product: Pick<
+    ProductWithRelations,
+    | "id"
+    | "name"
+    | "slug"
+    | "short_description"
+    | "base_price"
+    | "cover_image"
+    | "product_type"
+    | "preview_url"
+    | "is_active"
+    | "is_featured"
+    | "variants"
+    | "images"
+  >;
+  priority?: boolean;
+}) {
   const isInvitation = product.product_type === "undangan_digital";
   const variantCount = Array.isArray(product.variants) ? product.variants.length : 0;
   const imageCount =
@@ -43,7 +67,13 @@ function AdminProductCard({ product }: { product: ProductWithRelations }) {
             src={product.cover_image || "/images/prod-seserahan-acrylic.jpg"}
             alt={product.name}
             fill
-            sizes="(max-width: 767px) 100vw, 33vw"
+            quality={75}
+            priority={priority}
+            fetchPriority={priority ? "high" : undefined}
+            sizes="(max-width: 639px) 100vw, (max-width: 1279px) 50vw, 33vw"
+            unoptimized={isUnoptimizedImageUrl(
+              product.cover_image || "/images/prod-seserahan-acrylic.jpg"
+            )}
             className="object-cover"
           />
         )}
@@ -142,7 +172,9 @@ export default async function AdminProductsPage({
   const supabase = await createClient();
   const { data: products } = await supabase
     .from("products")
-    .select("*, variants:product_variants(id), images:product_images(id)")
+    .select(
+      "id, name, slug, short_description, base_price, cover_image, product_type, preview_url, is_active, is_featured, created_at, variants:product_variants(id), images:product_images(id)"
+    )
     .order("created_at", { ascending: false });
 
   const rawAll = (products ?? []) as ProductWithRelations[];
@@ -306,8 +338,12 @@ export default async function AdminProductsPage({
                 </p>
               ) : (
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                  {seserahanList.map((product) => (
-                    <AdminProductCard key={product.id} product={product} />
+                  {seserahanList.map((product, idx) => (
+                    <AdminProductCard
+                      key={product.id}
+                      product={product}
+                      priority={idx === 0}
+                    />
                   ))}
                 </div>
               )}
@@ -327,8 +363,15 @@ export default async function AdminProductsPage({
                 </p>
               ) : (
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                  {undanganList.map((product) => (
-                    <AdminProductCard key={product.id} product={product} />
+                  {undanganList.map((product, idx) => (
+                    <AdminProductCard
+                      key={product.id}
+                      product={product}
+                      priority={
+                        idx === 0 &&
+                        (activeFilter === "undangan_digital" || seserahanList.length === 0)
+                      }
+                    />
                   ))}
                 </div>
               )}

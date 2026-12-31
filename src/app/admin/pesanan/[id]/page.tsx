@@ -67,6 +67,13 @@ export default async function AdminOrderDetailPage({
   const damageFee = Number(order.damage_fee || 0);
   const showReturnSection =
     detail.hasSeserahan || Boolean(order.return_date) || damageFee > 0;
+  const resolvedReturnStatus = (order.return_status ||
+    (showReturnSection ? "scheduled" : "not_applicable")) as ReturnStatus;
+  const digitalServiceStatus = detail.hasDigital
+    ? lifecycles.undangan_digital?.status ?? (order.order_status as OrderStatus)
+    : null;
+  const digitalLocked =
+    digitalServiceStatus === "completed" || digitalServiceStatus === "cancelled";
   const showStandaloneEventDate = !detail.invitation.akadDate && Boolean(order.event_date);
 
   const waClean = String(order.customer_phone || "").replace(/\D/g, "");
@@ -173,21 +180,23 @@ export default async function AdminOrderDetailPage({
           orderStatus={order.order_status as OrderStatus}
           lifecycles={lifecycles}
           hasLiveUrl={Boolean(detail.invitationDelivery.liveUrl)}
-          returnStatus={(order.return_status || "not_applicable") as ReturnStatus}
+          returnStatus={resolvedReturnStatus}
         />
       ),
     },
   ];
 
-  if (detail.hasDigital) {
+  if (detail.hasDigital && digitalServiceStatus) {
     actionTabs.push({
       id: "link-undangan",
       label: "Link Undangan",
-      dot: Boolean(detail.invitationDelivery.userRevisionRequest),
+      dot: !digitalLocked && Boolean(detail.invitationDelivery.userRevisionRequest),
       content: (
         <InvitationDeliveryManager
           orderId={order.id}
           delivery={detail.invitationDelivery}
+          serviceStatus={digitalServiceStatus}
+          completedBy={lifecycles.undangan_digital?.completedBy ?? ""}
         />
       ),
     });
@@ -202,7 +211,7 @@ export default async function AdminOrderDetailPage({
           orderId={order.id}
           rentalStartDate={order.rental_start_date ?? null}
           returnDate={order.return_date ?? null}
-          returnStatus={(order.return_status || "not_applicable") as ReturnStatus}
+          returnStatus={resolvedReturnStatus}
           damageFee={damageFee}
           returnNotes={order.return_notes ?? null}
         />
@@ -230,7 +239,7 @@ export default async function AdminOrderDetailPage({
         baseScope={scope}
         lifecycles={lifecycles}
         hasSeserahan={showReturnSection}
-        returnStatus={(order.return_status || "scheduled") as ReturnStatus}
+        returnStatus={resolvedReturnStatus}
         digitalStatus={digitalStatus}
         headerAction={
           waNumber.length >= 9 ? (
@@ -248,7 +257,9 @@ export default async function AdminOrderDetailPage({
         primaryAriaLabel="Informasi pesanan"
         secondaryTabs={actionTabs}
         secondaryDefaultTabId={
-          detail.invitationDelivery.userRevisionRequest ? "link-undangan" : "status"
+          detail.hasDigital && !digitalLocked && detail.invitationDelivery.userRevisionRequest
+            ? "link-undangan"
+            : "status"
         }
         secondaryAriaLabel="Kontrol pesanan"
       />

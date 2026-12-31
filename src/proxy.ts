@@ -18,8 +18,9 @@ function isProtectedPath(pathname: string): boolean {
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   const protectedRoute = isProtectedPath(pathname);
+  const hasAuthCookie = request.cookies.getAll().some((c) => c.name.startsWith("sb-"));
 
-  if (!isSupabaseConfigured()) {
+  if (!isSupabaseConfigured() || !hasAuthCookie) {
     if (protectedRoute) {
       const loginUrl = new URL("/login", request.url);
       loginUrl.searchParams.set("next", `${pathname}${search}`);

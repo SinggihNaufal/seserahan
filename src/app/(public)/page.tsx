@@ -16,6 +16,7 @@ import {
   SERVICE_COMPARISON,
   STUDIO_FAQS,
 } from "@/lib/data/studioContent";
+import { isUnoptimizedImageUrl } from "@/lib/domain/orders";
 import { getBusinessConfig } from "@/lib/supabase/env";
 
 export const dynamic = "force-dynamic";
@@ -118,14 +119,20 @@ export default async function HomePage() {
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.08fr_0.92fr]">
             <figure className="group flex flex-col">
               <Link
-                href="/galeri?kategori=seserahan"
+                href={
+                  lookbookFeature.category === "undangan_digital"
+                    ? "/galeri?kategori=undangan-digital"
+                    : "/galeri?kategori=seserahan"
+                }
                 className="relative block aspect-[4/5] w-full overflow-hidden bg-[#e5e1d7]"
               >
                 <Image
                   src={lookbookFeature.image}
                   alt={lookbookFeature.alt}
                   fill
-                  sizes="(max-width: 1023px) 100vw, 560px"
+                  quality={75}
+                  sizes="(max-width: 1023px) 100vw, 500px"
+                  unoptimized={isUnoptimizedImageUrl(lookbookFeature.image)}
                   className="object-cover saturate-[0.82] transition-transform duration-500 ease-[var(--ease-atelier)] group-hover:scale-[1.03]"
                 />
               </Link>
@@ -148,14 +155,20 @@ export default async function HomePage() {
               {lookbookWide ? (
               <figure className="group flex flex-col">
                 <Link
-                  href="/galeri?kategori=undangan-digital"
+                  href={
+                    lookbookWide.category === "undangan_digital"
+                      ? "/galeri?kategori=undangan-digital"
+                      : "/galeri?kategori=seserahan"
+                  }
                   className="relative block aspect-[16/10] w-full overflow-hidden bg-[#e5e1d7]"
                 >
                   <Image
                     src={lookbookWide.image}
                     alt={lookbookWide.alt}
                     fill
+                    quality={75}
                     sizes="(max-width: 1023px) 100vw, 480px"
+                    unoptimized={isUnoptimizedImageUrl(lookbookWide.image)}
                     className="object-cover saturate-[0.84] transition-transform duration-500 ease-[var(--ease-atelier)] group-hover:scale-[1.03]"
                   />
                 </Link>
@@ -174,14 +187,20 @@ export default async function HomePage() {
                 {lookbookPair.map((item) => (
                   <figure key={item.id} className="group flex flex-col">
                     <Link
-                      href="/galeri?kategori=seserahan"
+                      href={
+                        item.category === "undangan_digital"
+                          ? "/galeri?kategori=undangan-digital"
+                          : "/galeri?kategori=seserahan"
+                      }
                       className="relative block aspect-[4/3] w-full overflow-hidden bg-[#e5e1d7]"
                     >
                       <Image
                         src={item.image}
                         alt={item.alt}
                         fill
-                        sizes="(max-width: 639px) 50vw, 240px"
+                        quality={75}
+                        sizes="(max-width: 639px) 50vw, 360px"
+                        unoptimized={isUnoptimizedImageUrl(item.image)}
                         className="object-cover saturate-[0.82] transition-transform duration-500 ease-[var(--ease-atelier)] group-hover:scale-[1.03]"
                       />
                     </Link>
@@ -265,6 +284,7 @@ export default async function HomePage() {
                 src="/images/hero-detail.jpg"
                 alt="Detail dekorasi pernikahan bernuansa ivory dan botanical"
                 fill
+                quality={75}
                 sizes="(max-width: 767px) 92vw, 500px"
                 className="object-cover saturate-[0.82]"
               />

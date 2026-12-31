@@ -88,7 +88,7 @@ export async function submitInvitationRevisionRequestAction(
 
   const { data: order } = await supabase
     .from("orders")
-    .select("id, order_number, user_id, order_items(*)")
+    .select("id, order_number, user_id, order_status, updated_at, order_items(*)")
     .eq("order_number", orderNumber)
     .eq("user_id", user.id)
     .maybeSingle();
@@ -99,6 +99,20 @@ export async function submitInvitationRevisionRequestAction(
 
   const items = (Array.isArray(order.order_items) ? order.order_items : []) as OrderItem[];
   const detail = extractOrderDetailSummary(items);
+  const lifecycles = extractOrderServiceLifecycles(
+    order.order_status as OrderStatus,
+    items,
+    order.updated_at
+  );
+  if (
+    lifecycles.undangan_digital?.status === "completed" ||
+    lifecycles.undangan_digital?.status === "cancelled"
+  ) {
+    return {
+      status: "error",
+      message: "Pesanan undangan digital sudah selesai sehingga tidak dapat mengajukan revisi lagi.",
+    };
+  }
   if (!detail.hasDigital || !detail.invitationDelivery.liveUrl) {
     return {
       status: "error",
@@ -122,6 +136,7 @@ export async function submitInvitationRevisionRequestAction(
 
   const admin = createAdminClient();
   const digitalItems = items.filter((it) => it.product_type_snapshot === "undangan_digital");
+  const seserahanItems = items.filter((it) => it.product_type_snapshot !== "undangan_digital");
   const requestedAt = new Date().toISOString();
 
   for (const item of digitalItems) {
@@ -129,7 +144,9 @@ export async function submitInvitationRevisionRequestAction(
       ...(item.custom_details ?? {}),
       permintaan_revisi_user: note,
       waktu_permintaan_revisi: requestedAt,
+      service_status: "in_progress",
     };
+    delete nextDetails.service_ready_at;
     const { data: updatedRows, error } = await admin
       .from("order_items")
       .update({ custom_details: nextDetails })
@@ -144,11 +161,32 @@ export async function submitInvitationRevisionRequestAction(
     }
   }
 
+  for (const item of seserahanItems) {
+    const prevDetails: Record<string, string | number | boolean | null> = {
+      ...(item.custom_details ?? {}),
+    };
+    if (!prevDetails.service_status && lifecycles.seserahan) {
+      prevDetails.service_status = lifecycles.seserahan.status;
+      await admin.from("order_items").update({ custom_details: prevDetails }).eq("id", item.id);
+    }
+  }
+
+  const nextStatuses: OrderStatus[] = ["in_progress"];
+  if (lifecycles.seserahan) nextStatuses.push(lifecycles.seserahan.status);
+  await admin
+    .from("orders")
+    .update({ order_status: deriveOverallOrderStatus(nextStatuses) })
+    .eq("id", order.id);
+
+  revalidatePath("/akun/pesanan");
   revalidatePath(`/akun/pesanan/${encodeURIComponent(order.order_number)}`);
+  revalidatePath("/keranjang");
+  revalidatePath("/admin");
+  revalidatePath("/admin/pesanan");
   revalidatePath(`/admin/pesanan/${order.id}`);
   return {
     status: "success",
-    message: "Permintaan revisi berhasil dikirim ke admin.",
+    message: "Permintaan revisi berhasil dikirim ke admin. Batas konfirmasi 3 hari dijeda sampai revisi selesai.",
   };
 }
 
@@ -166,7 +204,9 @@ export async function confirmOrderCompletedAction(
 
   const { data: order } = await supabase
     .from("orders")
-    .select("id, order_number, user_id, order_status, updated_at, order_items(id, product_type_snapshot, custom_details)")
+    .select(
+      "id, order_number, user_id, order_status, updated_at, order_items(id, product_type_snapshot, custom_details), payments(payment_status)"
+    )
     .eq("order_number", cleanNumber)
     .eq("user_id", user.id)
     .maybeSingle();
@@ -175,18 +215,55 @@ export async function confirmOrderCompletedAction(
     return { status: "error", message: "Pesanan tidak ditemukan." };
   }
 
-  const items = Array.isArray(order.order_items) ? order.order_items : [];
+  const payment = Array.isArray(order.payments) ? order.payments[0] : null;
+  if (!payment || payment.payment_status === "unpaid") {
+    return {
+      status: "error",
+      message: "Selesaikan pembayaran terlebih dahulu sebelum mengonfirmasi pesanan.",
+    };
+  }
+
+  const items = (Array.isArray(order.order_items) ? order.order_items : []) as Pick<
+    OrderItem,
+    "id" | "product_type_snapshot" | "custom_details"
+  >[];
   const lifecycles = extractOrderServiceLifecycles(
     order.order_status as OrderStatus,
     items,
     order.updated_at
   );
+  const hasDigitalLiveUrl = items.some(
+    (it) =>
+      it.product_type_snapshot === "undangan_digital" &&
+      typeof it.custom_details?.link_undangan_jadi === "string" &&
+      it.custom_details.link_undangan_jadi.trim().length > 0
+  );
+  const hasPendingRevision = items.some(
+    (it) =>
+      it.product_type_snapshot === "undangan_digital" &&
+      typeof it.custom_details?.permintaan_revisi_user === "string" &&
+      it.custom_details.permintaan_revisi_user.trim().length > 0
+  );
+  const canConfirmService = (svc: ProductType) => {
+    const st = lifecycles[svc]?.status;
+    if (st === "ready") return true;
+    // Allow legacy digital orders whose link was already sent without an active revision request.
+    if (
+      svc === "undangan_digital" &&
+      st === "in_progress" &&
+      hasDigitalLiveUrl &&
+      !hasPendingRevision
+    ) {
+      return true;
+    }
+    return false;
+  };
   const presentServices = (["seserahan", "undangan_digital"] as const).filter(
     (svc) => lifecycles[svc] !== null
   );
   const targetServices = serviceType
-    ? presentServices.filter((svc) => svc === serviceType && lifecycles[svc]?.status === "ready")
-    : presentServices.filter((svc) => lifecycles[svc]?.status === "ready");
+    ? presentServices.filter((svc) => svc === serviceType && canConfirmService(svc))
+    : presentServices.filter((svc) => canConfirmService(svc));
 
   if (targetServices.length === 0) {
     return {
@@ -227,6 +304,10 @@ export async function confirmOrderCompletedAction(
       prevDetails.service_status = "completed";
       prevDetails.service_completed_by = "customer";
       prevDetails.service_completed_at = nowIso;
+      if (svc === "undangan_digital") {
+        delete prevDetails.permintaan_revisi_user;
+        delete prevDetails.waktu_permintaan_revisi;
+      }
       if (overallStatus === "completed") {
         prevDetails.completed_by = "customer";
         prevDetails.completed_at = nowIso;
@@ -272,7 +353,7 @@ export async function confirmOrderCompletedAction(
     serviceType === "undangan_digital"
       ? "Layanan Undangan Digital"
       : serviceType === "seserahan"
-        ? "Layanan Hias & Sewa Seserahan"
+        ? "Layanan Hias dan Sewa Seserahan"
         : "Pesanan Anda";
   return {
     status: "success",

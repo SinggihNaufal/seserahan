@@ -148,7 +148,8 @@ function SidebarContent({
           </span>
         </Link>
         <LogoutButton
-          onBeforeOpen={onNavigate}
+          title={collapsed ? "Keluar" : undefined}
+          ariaLabel={collapsed ? "Keluar" : undefined}
           className={`flex min-h-[42px] w-full items-center rounded-xl px-4 text-sm font-medium text-danger-ink transition-colors hover:bg-danger-bg/60 [&>span]:overflow-hidden [&>span]:whitespace-nowrap [&>span]:transition-[max-width,opacity,margin] [&>span]:duration-300 [&>span]:ease-[cubic-bezier(0.22,1,0.36,1)] ${
             collapsed
               ? "[&>span]:ml-0 [&>span]:max-w-0 [&>span]:opacity-0"
@@ -183,43 +184,47 @@ export function AdminShell({
   return (
     <div className="min-h-screen bg-ivory lg:flex print:block print:bg-white">
       <aside
-        className={`hidden shrink-0 overflow-hidden border-r border-border bg-paper transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[width] lg:sticky lg:top-0 lg:block lg:h-screen print:hidden ${
+        className={`hidden shrink-0 overflow-hidden border-r border-border bg-paper transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] lg:sticky lg:top-0 lg:block lg:h-screen print:hidden ${
           collapsed ? "w-[72px]" : "w-[232px]"
         }`}
       >
         <SidebarContent businessName={businessName} collapsed={collapsed} />
       </aside>
 
-      <dialog
-        ref={dialogRef}
-        aria-label="Menu navigasi admin"
-        onCancel={(e) => {
-          e.preventDefault();
-          setMobileOpen(false);
-        }}
-        onClick={(e) => {
-          if (e.target === dialogRef.current) setMobileOpen(false);
-        }}
-        className="m-0 h-dvh max-h-dvh w-[min(85vw,264px)] bg-paper p-0 text-charcoal shadow-2xl lg:hidden"
-      >
-        <div className="flex items-center justify-end border-b border-border px-3 py-2">
-          <button
-            type="button"
-            onClick={() => setMobileOpen(false)}
-            aria-label="Tutup menu admin"
-            className="flex h-11 w-11 items-center justify-center rounded-full text-charcoal hover:bg-ivory"
-          >
-            <X className="h-5 w-5" aria-hidden="true" />
-          </button>
-        </div>
-        <SidebarContent
-          businessName={businessName}
-          onNavigate={() => setMobileOpen(false)}
-        />
-      </dialog>
+      {mobileOpen ? (
+        <dialog
+          ref={dialogRef}
+          aria-label="Menu navigasi admin"
+          onCancel={(e) => {
+            e.preventDefault();
+            setMobileOpen(false);
+          }}
+          onClick={(e) => {
+            if (e.target === dialogRef.current) setMobileOpen(false);
+          }}
+          className="m-0 flex h-dvh max-h-dvh w-[min(85vw,264px)] flex-col bg-paper p-0 text-charcoal shadow-2xl lg:hidden"
+        >
+          <div className="flex shrink-0 items-center justify-end border-b border-border px-3 py-2">
+            <button
+              type="button"
+              onClick={() => setMobileOpen(false)}
+              aria-label="Tutup menu admin"
+              className="flex h-11 w-11 items-center justify-center rounded-full text-charcoal hover:bg-ivory"
+            >
+              <X className="h-5 w-5" aria-hidden="true" />
+            </button>
+          </div>
+          <div className="min-h-0 flex-1">
+            <SidebarContent
+              businessName={businessName}
+              onNavigate={() => setMobileOpen(false)}
+            />
+          </div>
+        </dialog>
+      ) : null}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-4 border-b border-border bg-ivory/95 px-5 backdrop-blur-sm lg:px-8 print:hidden">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-4 border-b border-border bg-ivory/98 px-5 lg:px-8 print:hidden">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"

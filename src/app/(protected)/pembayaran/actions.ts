@@ -32,7 +32,7 @@ export async function simulateQrisPaymentAction(
 
   const { data: order } = await supabase
     .from("orders")
-    .select("id, order_number, user_id, order_status")
+    .select("id, order_number, user_id, order_status, order_items(id, product_type_snapshot, custom_details)")
     .eq("order_number", orderNumber)
     .eq("user_id", user.id)
     .maybeSingle();
@@ -41,6 +41,13 @@ export async function simulateQrisPaymentAction(
     return {
       status: "error",
       message: "Pesanan tidak ditemukan atau bukan milik akun Anda.",
+    };
+  }
+
+  if (order.order_status === "cancelled") {
+    return {
+      status: "error",
+      message: "Pesanan ini sudah dibatalkan sehingga tidak dapat dibayar.",
     };
   }
 
@@ -91,14 +98,34 @@ export async function simulateQrisPaymentAction(
     .from("orders")
     .update({ order_status: "confirmed" })
     .eq("id", order.id)
-    .eq("order_status", "pending_payment");
+    .in("order_status", ["pending_payment", "payment_submitted"]);
 
-  revalidatePath(`/pembayaran/${orderNumber}`);
-  revalidatePath(`/akun/pesanan/${orderNumber}`);
+  const items = Array.isArray(order.order_items) ? order.order_items : [];
+  for (const item of items) {
+    const prevDetails =
+      item.custom_details && typeof item.custom_details === "object"
+        ? { ...(item.custom_details as Record<string, string | number | boolean | null>) }
+        : {};
+    if (
+      prevDetails.service_status === "pending_payment" ||
+      prevDetails.service_status === "payment_submitted"
+    ) {
+      prevDetails.service_status = "confirmed";
+      await admin
+        .from("order_items")
+        .update({ custom_details: prevDetails })
+        .eq("id", item.id);
+    }
+  }
+
+  revalidatePath(`/pembayaran/${encodeURIComponent(orderNumber)}`);
+  revalidatePath(`/akun/pesanan/${encodeURIComponent(orderNumber)}`);
   revalidatePath("/akun/pesanan");
   revalidatePath("/akun");
+  revalidatePath("/keranjang");
   revalidatePath("/admin");
   revalidatePath("/admin/pesanan");
+  revalidatePath(`/admin/pesanan/${order.id}`);
   revalidatePath("/admin/pembayaran");
 
   return {

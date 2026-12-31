@@ -117,10 +117,14 @@ export function OrderDetailWorkspace({
                 <>
                   <OrderStatusBadge status={focusedStatus} scope={activeScope} />
                   <PaymentStatusBadge status={paymentStatus} isDemo={paymentIsDemo} />
-                  {activeScope === "undangan_digital" && digitalStatus ? (
+                  {activeScope === "undangan_digital" &&
+                  digitalStatus &&
+                  focusedStatus !== "cancelled" ? (
                     <DigitalDeliveryBadge status={digitalStatus} />
                   ) : null}
-                  {activeScope === "seserahan" && hasSeserahan ? (
+                  {activeScope === "seserahan" &&
+                  hasSeserahan &&
+                  focusedStatus !== "cancelled" ? (
                     <ReturnStatusBadge status={returnStatus} />
                   ) : null}
                 </>
@@ -151,7 +155,9 @@ export function OrderDetailWorkspace({
                     status={digitalLifecycle.status}
                     scope="undangan_digital"
                   />
-                  {digitalStatus ? <DigitalDeliveryBadge status={digitalStatus} /> : null}
+                  {digitalStatus && digitalLifecycle.status !== "cancelled" ? (
+                    <DigitalDeliveryBadge status={digitalStatus} />
+                  ) : null}
                 </div>
                 <OrderProgressStrip
                   status={digitalLifecycle.status}
@@ -162,10 +168,12 @@ export function OrderDetailWorkspace({
               <div className="space-y-2 pt-3.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-[10px] font-semibold tracking-[0.14em] text-muted uppercase">
-                    Hias &amp; Sewa Seserahan
+                    Hias dan Sewa Seserahan
                   </span>
                   <OrderStatusBadge status={seserahanLifecycle.status} scope="seserahan" />
-                  {hasSeserahan ? <ReturnStatusBadge status={returnStatus} /> : null}
+                  {hasSeserahan && seserahanLifecycle.status !== "cancelled" ? (
+                    <ReturnStatusBadge status={returnStatus} />
+                  ) : null}
                 </div>
                 <OrderProgressStrip
                   status={seserahanLifecycle.status}

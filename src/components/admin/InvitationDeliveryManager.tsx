@@ -2,17 +2,29 @@
 
 import { useActionState, useState } from "react";
 import { useRouter } from "next/navigation";
+import { ExternalLink } from "lucide-react";
 import { updateOrderInvitationAction, type AdminActionState } from "@/app/admin/actions";
 import { formatDateId, type OrderInvitationDelivery } from "@/lib/domain/orders";
+import type { OrderStatus } from "@/types/database";
 
 const initialState: AdminActionState = { status: "idle" };
+
+const COMPLETED_BY_LABELS: Record<string, string> = {
+  customer: "dikonfirmasi oleh pembeli",
+  auto_3_days: "selesai otomatis setelah 3 hari",
+  admin: "diselesaikan oleh admin",
+};
 
 export function InvitationDeliveryManager({
   orderId,
   delivery,
+  serviceStatus,
+  completedBy = "",
 }: {
   orderId: string;
   delivery: OrderInvitationDelivery;
+  serviceStatus?: OrderStatus;
+  completedBy?: "customer" | "admin" | "auto_3_days" | "";
 }) {
   const router = useRouter();
   const [liveUrl, setLiveUrl] = useState(delivery.liveUrl);
@@ -32,6 +44,82 @@ export function InvitationDeliveryManager({
     },
     initialState
   );
+
+  const isCompleted = serviceStatus === "completed";
+  const isCancelled = serviceStatus === "cancelled";
+  const isAwaitingPayment =
+    serviceStatus === "pending_payment" || serviceStatus === "payment_submitted";
+
+  if (isAwaitingPayment) {
+    return (
+      <p
+        role="status"
+        className="rounded-xl border border-border bg-ivory px-4 py-3.5 text-sm leading-relaxed text-muted"
+      >
+        Konfirmasi pembayaran pada tab <strong className="text-charcoal">Status</strong> terlebih
+        dahulu sebelum mengirim link website undangan jadi ke pembeli.
+      </p>
+    );
+  }
+
+  if (isCompleted || isCancelled) {
+    const sourceText =
+      completedBy && COMPLETED_BY_LABELS[completedBy]
+        ? ` (${COMPLETED_BY_LABELS[completedBy]})`
+        : "";
+
+    return (
+      <div className="space-y-3.5 text-sm">
+        <p
+          role="status"
+          className={`rounded-xl px-4 py-3 text-xs leading-relaxed font-medium ${
+            isCancelled
+              ? "bg-danger-bg text-danger-ink"
+              : "bg-success-bg text-success-ink"
+          }`}
+        >
+          {isCancelled
+            ? "Pesanan undangan digital telah dibatalkan. Link dan revisi tidak dapat diubah lagi."
+            : `Pesanan undangan digital sudah selesai${sourceText}. Link dan kuota revisi sudah dikunci dan tidak dapat diubah lagi.`}
+        </p>
+
+        <dl className="space-y-3 rounded-xl bg-ivory px-4 py-3.5">
+          <div>
+            <dt className="text-xs text-muted">Link website undangan</dt>
+            <dd className="mt-0.5 break-all font-medium text-charcoal">
+              {delivery.liveUrl ? (
+                <a
+                  href={delivery.liveUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-deep-sage underline underline-offset-4 hover:opacity-80"
+                >
+                  <span>{delivery.liveUrl}</span>
+                  <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                </a>
+              ) : (
+                "Tidak ada tautan."
+              )}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs text-muted">Penggunaan revisi</dt>
+            <dd className="mt-0.5 font-medium tabular-nums text-charcoal">
+              {delivery.revisionsUsed}/{delivery.revisionQuota} revisi
+            </dd>
+          </div>
+          {delivery.adminNote ? (
+            <div>
+              <dt className="text-xs text-muted">Catatan untuk pembeli</dt>
+              <dd className="mt-0.5 whitespace-pre-line text-charcoal">
+                {delivery.adminNote}
+              </dd>
+            </div>
+          ) : null}
+        </dl>
+      </div>
+    );
+  }
 
   const quotaNum = Math.max(0, Number(quota) || 0);
   const usedNum = Math.max(0, Number(used) || 0);
@@ -92,7 +180,9 @@ export function InvitationDeliveryManager({
           className="form-field"
         />
         <p className="mt-1 text-xs text-muted">
-          Tautan ini langsung tampil di halaman Detail Pesanan pembeli.
+          Saat link dikirim (tanpa revisi tertunda), status Undangan Digital otomatis masuk
+          tahap menunggu konfirmasi pembeli dan selesai otomatis dalam 3 hari jika tidak ada
+          konfirmasi atau revisi.
         </p>
       </div>
 

@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/auth/guards";
 import {
@@ -17,7 +17,6 @@ import { createClient } from "@/lib/supabase/server";
 import {
   adminReturnUpdateSchema,
   ALLOWED_IMAGE_MIME,
-  categorySchema,
   MAX_IMAGE_SIZE_BYTES,
   orderStatusUpdateSchema,
   productSchema,
@@ -44,159 +43,6 @@ async function logAdminAction(
     entity_id: entityId,
     metadata,
   });
-}
-
-export async function saveCategoryAction(
-  _prev: AdminActionState,
-  formData: FormData
-): Promise<AdminActionState> {
-  const { user } = await requireAdmin("/admin/kategori");
-  const rawName = String(formData.get("name") || "");
-  const rawSlug = String(formData.get("slug") || "") || slugify(rawName);
-  const id = String(formData.get("id") || "").trim() || undefined;
-
-  const parsed = categorySchema.safeParse({
-    id,
-    name: rawName,
-    slug: rawSlug,
-    description: formData.get("description") || "",
-    sortOrder: formData.get("sortOrder") || "0",
-    isActive: formData.get("isActive") === "on",
-  });
-
-  if (!parsed.success) {
-    return {
-      status: "error",
-      message: parsed.error.issues[0]?.message || "Data kategori tidak valid.",
-    };
-  }
-
-  const supabase = await createClient();
-  const payload = {
-    name: parsed.data.name,
-    slug: parsed.data.slug,
-    description: parsed.data.description,
-    sort_order: parsed.data.sortOrder,
-    is_active: parsed.data.isActive,
-  };
-
-  if (parsed.data.id) {
-    const { error } = await supabase
-      .from("categories")
-      .update(payload)
-      .eq("id", parsed.data.id);
-
-    if (error) {
-      return {
-        status: "error",
-        message: "Kategori gagal diperbarui. Pastikan slug tidak duplikat.",
-      };
-    }
-
-    await logAdminAction(user.id, "update_category", "category", parsed.data.id, {
-      name: parsed.data.name,
-    });
-  } else {
-    const { data, error } = await supabase
-      .from("categories")
-      .insert(payload)
-      .select("id")
-      .single();
-
-    if (error) {
-      return {
-        status: "error",
-        message: "Kategori gagal ditambahkan. Pastikan slug belum digunakan.",
-      };
-    }
-
-    await logAdminAction(user.id, "create_category", "category", data.id, {
-      name: parsed.data.name,
-    });
-  }
-
-  revalidatePath("/admin/kategori");
-  revalidatePath("/admin/produk");
-  revalidatePath("/admin/log-aktivitas");
-  revalidatePath("/produk");
-  revalidatePath("/katalog/seserahan");
-  revalidatePath("/katalog/undangan-digital");
-  return { status: "success", message: "Kategori berhasil disimpan." };
-}
-
-export async function toggleCategoryActiveAction(id: string, nextActive: boolean) {
-  const { user } = await requireAdmin("/admin/kategori");
-  const supabase = await createClient();
-  const { error } = await supabase
-    .from("categories")
-    .update({ is_active: nextActive })
-    .eq("id", id);
-
-  if (error) {
-    return { status: "error" as const, message: "Status kategori gagal diubah." };
-  }
-
-  await logAdminAction(
-    user.id,
-    nextActive ? "activate_category" : "deactivate_category",
-    "category",
-    id
-  );
-  revalidatePath("/admin/kategori");
-  revalidatePath("/admin/produk");
-  revalidatePath("/admin/log-aktivitas");
-  revalidatePath("/produk");
-  revalidatePath("/katalog/seserahan");
-  revalidatePath("/katalog/undangan-digital");
-  return { status: "success" as const, message: "Status kategori diperbarui." };
-}
-
-export async function deleteCategoryAction(id: string) {
-  const { user } = await requireAdmin("/admin/kategori");
-  const supabase = await createClient();
-
-  const { count: productCount } = await supabase
-    .from("products")
-    .select("id", { count: "exact", head: true })
-    .eq("category_id", id);
-
-  if ((productCount ?? 0) > 0) {
-    return {
-      status: "error" as const,
-      message: `Kategori masih dipakai oleh ${productCount} produk. Pindahkan atau hapus produk tersebut terlebih dahulu.`,
-    };
-  }
-
-  const { data: cat } = await supabase
-    .from("categories")
-    .select("id, name, slug")
-    .eq("id", id)
-    .maybeSingle();
-
-  if (!cat) {
-    return { status: "error" as const, message: "Kategori tidak ditemukan." };
-  }
-
-  const { error } = await supabase.from("categories").delete().eq("id", id);
-  if (error) {
-    return {
-      status: "error" as const,
-      message: "Kategori gagal dihapus. Gunakan tombol Nonaktifkan sebagai alternatif.",
-    };
-  }
-
-  await logAdminAction(user.id, "delete_category", "category", id, {
-    name: cat.name,
-    slug: cat.slug,
-  });
-
-  revalidatePath("/admin/kategori");
-  revalidatePath("/admin/produk");
-  revalidatePath("/admin/log-aktivitas");
-  revalidatePath("/produk");
-  revalidatePath("/katalog/seserahan");
-  revalidatePath("/katalog/undangan-digital");
-  return { status: "success" as const, message: `Kategori "${cat.name}" berhasil dihapus.` };
 }
 
 export async function saveProductAction(
@@ -497,6 +343,7 @@ export async function saveProductAction(
     }
   }
 
+  revalidateTag("catalog", { expire: 0 });
   revalidatePath("/admin/produk");
   revalidatePath("/admin/log-aktivitas");
   revalidatePath("/produk");
@@ -558,6 +405,7 @@ export async function deleteProductAction(id: string) {
     slug: product.slug,
   });
 
+  revalidateTag("catalog", { expire: 0 });
   revalidatePath("/admin/produk");
   revalidatePath("/admin/log-aktivitas");
   revalidatePath("/produk");
@@ -642,7 +490,9 @@ export async function updateOrderReturnAction(
   revalidatePath("/admin/pesanan");
   revalidatePath("/admin/log-aktivitas");
   revalidatePath(`/admin/pesanan/${order.id}`);
-  revalidatePath(`/akun/pesanan/${order.order_number}`);
+  revalidatePath("/akun/pesanan");
+  revalidatePath(`/akun/pesanan/${encodeURIComponent(order.order_number)}`);
+  revalidatePath("/keranjang");
   return { status: "success", message: "Data sewa dan pengembalian berhasil disimpan." };
 }
 
@@ -666,6 +516,7 @@ export async function toggleProductActiveAction(id: string, nextActive: boolean)
     "product",
     id
   );
+  revalidateTag("catalog", { expire: 0 });
   revalidatePath("/admin/produk");
   revalidatePath("/admin/log-aktivitas");
   revalidatePath("/produk");
@@ -702,6 +553,7 @@ export async function toggleProductFeaturedAction(id: string, nextFeatured: bool
     id,
     { name: updated?.name || "" }
   );
+  revalidateTag("catalog", { expire: 0 });
   revalidatePath("/admin/produk");
   revalidatePath("/admin/log-aktivitas");
   revalidatePath("/produk");
@@ -825,10 +677,17 @@ export async function updateOrderStatusAction(
       } else if (parsed.data.nextStatus === "completed") {
         prevDetails.service_completed_by = "admin";
         prevDetails.service_completed_at = nowIso;
+        if (svc === "undangan_digital") {
+          delete prevDetails.permintaan_revisi_user;
+          delete prevDetails.waktu_permintaan_revisi;
+        }
         if (overallStatus === "completed") {
           prevDetails.completed_by = "admin";
           prevDetails.completed_at = nowIso;
         }
+      } else if (parsed.data.nextStatus === "cancelled" && svc === "undangan_digital") {
+        delete prevDetails.permintaan_revisi_user;
+        delete prevDetails.waktu_permintaan_revisi;
       }
     }
 
@@ -864,7 +723,7 @@ export async function updateOrderStatusAction(
         paid_at: nowIso,
       })
       .eq("order_id", order.id)
-      .in("payment_status", ["unpaid", "pending"]);
+      .in("payment_status", ["unpaid", "submitted_for_review"]);
   }
 
   await logAdminAction(user.id, "update_order_status", "order", order.id, {
@@ -882,6 +741,7 @@ export async function updateOrderStatusAction(
   revalidatePath("/akun");
   revalidatePath("/akun/pesanan");
   revalidatePath(`/akun/pesanan/${encodeURIComponent(order.order_number)}`);
+  revalidatePath(`/pembayaran/${encodeURIComponent(order.order_number)}`);
   revalidatePath("/keranjang");
   return { status: "success", message: "Status pesanan berhasil diperbarui." };
 }
@@ -889,9 +749,47 @@ export async function updateOrderStatusAction(
 export async function confirmPaymentAction(paymentId: string, orderId: string) {
   const { user } = await requireAdmin("/admin/pembayaran");
   const supabase = await createClient();
+  const db = process.env.SUPABASE_SERVICE_ROLE_KEY ? createAdminClient() : supabase;
+
+  const { data: payment } = await db
+    .from("payments")
+    .select("id, payment_status, order_id")
+    .eq("id", paymentId)
+    .maybeSingle();
+
+  if (!payment) {
+    return { status: "error" as const, message: "Catatan pembayaran tidak ditemukan." };
+  }
+
+  if (
+    payment.payment_status === "paid_demo" ||
+    payment.payment_status === "paid_manual" ||
+    payment.payment_status === "refunded"
+  ) {
+    return {
+      status: "error" as const,
+      message: "Status pembayaran saat ini tidak dapat ditandai lunas.",
+    };
+  }
+
+  const resolvedOrderId = orderId || payment.order_id;
+  const { data: order } = resolvedOrderId
+    ? await db
+        .from("orders")
+        .select("id, order_number, order_status, order_items(id, product_type_snapshot, custom_details)")
+        .eq("id", resolvedOrderId)
+        .maybeSingle()
+    : { data: null };
+
+  if (order?.order_status === "cancelled") {
+    return {
+      status: "error" as const,
+      message: "Pesanan sudah dibatalkan sehingga pembayaran tidak dapat ditandai lunas.",
+    };
+  }
 
   const now = new Date().toISOString();
-  const { error: payErr } = await supabase
+  const { error: payErr } = await db
     .from("payments")
     .update({ payment_status: "paid_demo", paid_at: now })
     .eq("id", paymentId);
@@ -900,21 +798,30 @@ export async function confirmPaymentAction(paymentId: string, orderId: string) {
     return { status: "error" as const, message: "Pembayaran gagal ditandai lunas." };
   }
 
-  let orderNumber: string | null = null;
-  if (orderId) {
-    const { data: order } = await supabase
-      .from("orders")
-      .select("id, order_number, order_status")
-      .eq("id", orderId)
-      .maybeSingle();
+  const orderNumber = order?.order_number ?? null;
+  if (order) {
+    if (order.order_status === "pending_payment" || order.order_status === "payment_submitted") {
+      await db
+        .from("orders")
+        .update({ order_status: "confirmed" })
+        .eq("id", order.id);
+    }
 
-    if (order) {
-      orderNumber = order.order_number;
-      if (order.order_status === "pending_payment" || order.order_status === "payment_submitted") {
-        await supabase
-          .from("orders")
-          .update({ order_status: "confirmed" })
-          .eq("id", order.id);
+    const items = Array.isArray(order.order_items) ? order.order_items : [];
+    for (const item of items) {
+      const prevDetails =
+        item.custom_details && typeof item.custom_details === "object"
+          ? { ...(item.custom_details as Record<string, string | number | boolean | null>) }
+          : {};
+      if (
+        prevDetails.service_status === "pending_payment" ||
+        prevDetails.service_status === "payment_submitted"
+      ) {
+        prevDetails.service_status = "confirmed";
+        await db
+          .from("order_items")
+          .update({ custom_details: prevDetails })
+          .eq("id", item.id);
       }
     }
   }
@@ -927,7 +834,14 @@ export async function confirmPaymentAction(paymentId: string, orderId: string) {
   revalidatePath("/admin/pembayaran");
   revalidatePath("/admin/pesanan");
   revalidatePath("/admin/log-aktivitas");
-  if (orderId) revalidatePath(`/admin/pesanan/${orderId}`);
+  if (resolvedOrderId) revalidatePath(`/admin/pesanan/${resolvedOrderId}`);
+  revalidatePath("/akun");
+  revalidatePath("/akun/pesanan");
+  revalidatePath("/keranjang");
+  if (orderNumber) {
+    revalidatePath(`/akun/pesanan/${encodeURIComponent(orderNumber)}`);
+    revalidatePath(`/pembayaran/${encodeURIComponent(orderNumber)}`);
+  }
   return { status: "success" as const, message: "Pembayaran berhasil ditandai lunas." };
 }
 
@@ -982,7 +896,42 @@ export async function updateOrderInvitationAction(
     items,
     order.updated_at
   );
-  const advanceDigital = Boolean(liveUrl && lifecycles.undangan_digital?.status === "confirmed");
+  const currentDigitalStatus =
+    lifecycles.undangan_digital?.status ?? (order.order_status as OrderStatus);
+  if (currentDigitalStatus === "completed" || currentDigitalStatus === "cancelled") {
+    return {
+      status: "error",
+      message:
+        currentDigitalStatus === "cancelled"
+          ? "Pesanan undangan digital telah dibatalkan dan tidak dapat diubah lagi."
+          : "Pesanan undangan digital sudah selesai sehingga link dan revisi sudah dikunci.",
+    };
+  }
+  if (
+    liveUrl &&
+    (currentDigitalStatus === "pending_payment" ||
+      currentDigitalStatus === "payment_submitted")
+  ) {
+    return {
+      status: "error",
+      message:
+        "Konfirmasi pembayaran pesanan terlebih dahulu sebelum mengirim link website undangan.",
+    };
+  }
+  const hasPendingRevisionAfterSave = Boolean(
+    !clearUserRequest &&
+      digitalItems.some((it) => {
+        const d =
+          it.custom_details && typeof it.custom_details === "object"
+            ? (it.custom_details as Record<string, unknown>)
+            : null;
+        return typeof d?.permintaan_revisi_user === "string" && d.permintaan_revisi_user.trim();
+      })
+  );
+  // Sending a finished link without pending revisions moves Undangan Digital to "ready" and starts the 3-day timer.
+  const markDigitalReady = Boolean(liveUrl && !hasPendingRevisionAfterSave);
+  const revertDigitalInProgress = Boolean(!liveUrl && currentDigitalStatus === "ready");
+  const nowIso = new Date().toISOString();
 
   const quota = Math.round(revisionQuotaRaw);
   const used = Math.round(revisionsUsedRaw);
@@ -1009,8 +958,15 @@ export async function updateOrderInvitationAction(
       delete prevDetails.waktu_permintaan_revisi;
     }
 
-    if (advanceDigital) {
+    if (markDigitalReady) {
+      prevDetails.service_status = "ready";
+      // Keep the existing timer when editing a note on an already-ready link without resolving a revision.
+      if (!(currentDigitalStatus === "ready" && !clearUserRequest && prevDetails.service_ready_at)) {
+        prevDetails.service_ready_at = nowIso;
+      }
+    } else if (revertDigitalInProgress) {
       prevDetails.service_status = "in_progress";
+      delete prevDetails.service_ready_at;
     }
 
     const { data: updatedRows, error: updErr } = await db
@@ -1035,8 +991,8 @@ export async function updateOrderInvitationAction(
     }
   }
 
-  // Advance only undangan_digital to in_progress while keeping seserahan's own status unchanged.
-  if (advanceDigital) {
+  // Update only undangan_digital status while keeping seserahan's own status unchanged.
+  if (markDigitalReady || revertDigitalInProgress) {
     for (const item of seserahanItems) {
       const prevDetails =
         item.custom_details && typeof item.custom_details === "object"
@@ -1047,7 +1003,7 @@ export async function updateOrderInvitationAction(
         await db.from("order_items").update({ custom_details: prevDetails }).eq("id", item.id);
       }
     }
-    const nextStatuses: OrderStatus[] = ["in_progress"];
+    const nextStatuses: OrderStatus[] = [markDigitalReady ? "ready" : "in_progress"];
     if (lifecycles.seserahan) nextStatuses.push(lifecycles.seserahan.status);
     await db
       .from("orders")
