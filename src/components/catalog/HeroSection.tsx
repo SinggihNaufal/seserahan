@@ -4,64 +4,74 @@ import { CornerBotanical, WeddingRingsMark } from "@/components/ui/BotanicalAcce
 
 export function HeroSection() {
   return (
-    <section className="overflow-x-clip bg-ivory py-12 lg:py-[76px]">
+    <section className="overflow-x-clip bg-ivory py-10 sm:py-12 lg:py-[76px]">
       <div className="page-container">
-        <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-[0.9fr_1.1fr] lg:gap-[55px]">
+        <div className="grid grid-cols-[1.1fr_0.9fr] items-center gap-4 sm:gap-8 md:grid-cols-[1fr_0.95fr] lg:grid-cols-[0.9fr_1.1fr] lg:gap-[55px]">
           <div className="min-w-0">
-            <div className="flex items-center gap-2.5">
-              <WeddingRingsMark className="h-4 w-6 shrink-0 text-clay/80" />
-              <p className="eyebrow">A curated wedding collection</p>
+            <div className="flex items-center gap-1.5 sm:gap-2.5">
+              <WeddingRingsMark className="h-3.5 w-5 shrink-0 text-clay/80 sm:h-4 sm:w-6" />
+              <p className="eyebrow !text-[8px] !tracking-[0.14em] sm:!text-[10px] sm:!tracking-[0.22em]">
+                A curated wedding collection
+              </p>
             </div>
-            <h1 className="mt-5 mb-5 font-serif text-[clamp(3.25rem,6.5vw,5rem)] leading-[0.93] font-medium tracking-[-0.035em] text-charcoal">
+            <h1 className="mt-3 mb-3 font-serif text-[clamp(1.7rem,5.4vw,5rem)] leading-[0.95] font-medium tracking-[-0.03em] text-charcoal sm:mt-5 sm:mb-5">
               Every detail,
               <br />
               <em className="font-normal text-deep-sage italic">made meaningful.</em>
             </h1>
-            <p className="mb-7 max-w-[420px] text-sm leading-relaxed text-muted sm:text-[15px]">
+            <p className="mb-4 max-w-[420px] text-[11px] leading-relaxed text-muted sm:mb-7 sm:text-sm md:text-[15px]">
               Temukan sentuhan istimewa untuk merayakan hari yang paling berarti. Dari seserahan
               sewa yang rapi hingga undangan digital yang bercerita.
             </p>
-            <div className="flex flex-wrap items-center gap-3">
-              <Link href="/produk" className="button-primary">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+              <Link
+                href="/produk"
+                className="button-primary !min-h-[38px] !px-3.5 !py-2 !text-[9px] sm:!min-h-[44px] sm:!px-6 sm:!py-3 sm:!text-[11px]"
+              >
                 <span>Jelajahi koleksi ↗</span>
               </Link>
-              <Link href="/#cerita" className="button-secondary">
+              <Link
+                href="/#cerita"
+                className="button-secondary !min-h-[38px] !px-3.5 !py-2 !text-[9px] sm:!min-h-[44px] sm:!px-6 sm:!py-3 sm:!text-[11px]"
+              >
                 Kenali kami
               </Link>
             </div>
           </div>
 
-          <div className="relative h-[370px] sm:h-[460px] lg:h-[530px]">
+          <div className="relative ml-auto w-full max-w-[175px] pb-3 sm:max-w-[290px] sm:pb-5 md:max-w-[340px] lg:max-w-[440px] lg:pb-7">
             <CornerBotanical className="absolute -top-6 -right-8 hidden h-40 w-40 text-sage/25 lg:block" />
-            <div
-              aria-hidden="true"
-              className="absolute top-3 right-0 h-[330px] w-[80%] rounded-[48%_48%_8px_8px] border border-[#aab09c] sm:h-[420px] lg:h-[490px] lg:w-[77%]"
-            />
-            <div className="absolute top-0 right-[3%] h-[330px] w-[80%] overflow-hidden rounded-[48%_48%_8px_8px] bg-[#e5e1d7] sm:h-[420px] lg:h-[490px] lg:w-[77%]">
-              <Image
-                src="/images/hero-seserahan.jpg"
-                alt="Rangkaian box seserahan pernikahan dengan nuansa ivory dan sage"
-                fill
-                priority
-                fetchPriority="high"
-                sizes="(max-width: 1023px) 80vw, 480px"
-                className="object-cover saturate-[0.82]"
+            <div className="relative ml-auto w-[92%] sm:w-[88%] lg:w-[84%]">
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 translate-x-1.5 translate-y-1.5 rounded-[48%_48%_8px_8px] border border-[#aab09c] sm:translate-x-2.5 sm:translate-y-2.5 lg:translate-x-3 lg:translate-y-3"
               />
+              <div className="relative aspect-[4/5] w-full overflow-hidden rounded-[48%_48%_8px_8px] bg-[#e5e1d7]">
+                <Image
+                  src="/images/hero-seserahan.jpg"
+                  alt="Rangkaian box seserahan pernikahan dengan nuansa ivory dan sage"
+                  fill
+                  priority
+                  fetchPriority="high"
+                  sizes="(max-width: 639px) 160px, (max-width: 1023px) 280px, 380px"
+                  className="object-cover saturate-[0.82]"
+                />
+              </div>
             </div>
-            <div className="absolute bottom-0 left-0 w-[195px] border border-border bg-paper px-5 py-4 shadow-[0_14px_40px_rgba(48,54,40,0.09)] sm:w-[232px] sm:py-5">
-              <strong className="block font-serif text-[23px] leading-tight font-medium text-deep-sage italic sm:text-[26px]">
+            <div className="absolute bottom-0 left-0 z-10 hidden w-[176px] border border-border bg-paper px-3.5 py-2.5 shadow-[0_14px_40px_rgba(48,54,40,0.09)] sm:block md:w-[204px] md:px-4 md:py-3.5 lg:w-[228px] lg:px-5 lg:py-5">
+              <strong className="block font-serif text-[18px] leading-tight font-medium text-deep-sage italic md:text-[21px] lg:text-[26px]">
                 A day to remember
               </strong>
-              <small className="mt-1 block text-[9px] tracking-[0.12em] text-muted uppercase">
+              <small className="mt-1 block text-[8px] tracking-[0.12em] text-muted uppercase lg:text-[9px]">
                 Sewa seserahan · Undangan digital
               </small>
             </div>
           </div>
         </div>
 
-        <dl className="mt-12 grid grid-cols-2 gap-x-6 gap-y-5 border-t border-border pt-7 lg:grid-cols-4">
+        <dl className="mt-10 grid grid-cols-2 gap-x-6 gap-y-5 border-t border-border pt-6 sm:mt-12 sm:pt-7 lg:grid-cols-4">
           <div>
-            <dt className="font-serif text-[21px] leading-snug font-medium text-charcoal">
+            <dt className="font-serif text-[18px] leading-snug font-medium text-charcoal sm:text-[21px]">
               Sewa Seserahan
             </dt>
             <dd className="mt-1 text-xs leading-relaxed text-muted">
@@ -69,7 +79,7 @@ export function HeroSection() {
             </dd>
           </div>
           <div>
-            <dt className="font-serif text-[21px] leading-snug font-medium text-charcoal">
+            <dt className="font-serif text-[18px] leading-snug font-medium text-charcoal sm:text-[21px]">
               Undangan Digital
             </dt>
             <dd className="mt-1 text-xs leading-relaxed text-muted">
@@ -77,7 +87,7 @@ export function HeroSection() {
             </dd>
           </div>
           <div>
-            <dt className="font-serif text-[21px] leading-snug font-medium text-charcoal">
+            <dt className="font-serif text-[18px] leading-snug font-medium text-charcoal sm:text-[21px]">
               Keranjang Selektif
             </dt>
             <dd className="mt-1 text-xs leading-relaxed text-muted">
@@ -85,7 +95,7 @@ export function HeroSection() {
             </dd>
           </div>
           <div>
-            <dt className="font-serif text-[21px] leading-snug font-medium text-charcoal">
+            <dt className="font-serif text-[18px] leading-snug font-medium text-charcoal sm:text-[21px]">
               Jadwal Tercatat
             </dt>
             <dd className="mt-1 text-xs leading-relaxed text-muted">

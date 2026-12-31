@@ -52,37 +52,37 @@ export function ProductCard({ product }: { product: ProductWithRelations }) {
         ) : (
           <ProductImageSlider slides={slides} />
         )}
-        <span className="absolute top-3 left-3 z-10 bg-paper/95 px-2.5 py-1.5 text-[10px] font-medium tracking-[0.1em] text-charcoal uppercase">
+        <span className="absolute top-2 left-2 z-10 bg-paper/95 px-1.5 py-1 text-[8px] font-medium tracking-[0.08em] text-charcoal uppercase sm:top-3 sm:left-3 sm:px-2.5 sm:py-1.5 sm:text-[10px] sm:tracking-[0.1em]">
           {categoryTag}
         </span>
         {product.is_featured ? (
-          <span className="absolute top-3 right-3 z-10 bg-deep-sage px-2.5 py-1.5 text-[10px] font-medium tracking-[0.1em] text-paper uppercase">
+          <span className="absolute top-2 right-2 z-10 bg-deep-sage px-1.5 py-1 text-[8px] font-medium tracking-[0.08em] text-paper uppercase sm:top-3 sm:right-3 sm:px-2.5 sm:py-1.5 sm:text-[10px] sm:tracking-[0.1em]">
             Favorit
           </span>
         ) : null}
       </Link>
 
-      <div className="flex flex-1 flex-col pt-3.5">
-        <p className="text-[10px] font-semibold tracking-[0.16em] text-clay uppercase">
+      <div className="flex flex-1 flex-col pt-3 sm:pt-3.5">
+        <p className="text-[9px] font-semibold tracking-[0.14em] text-clay uppercase sm:text-[10px] sm:tracking-[0.16em]">
           {microLabel}
         </p>
-        <h3 className="mt-1 line-clamp-2 font-serif text-[25px] leading-snug font-medium text-charcoal">
+        <h3 className="mt-1 line-clamp-2 font-serif text-[17px] leading-snug font-medium text-charcoal sm:text-[25px]">
           <Link href={href} className="transition-colors hover:text-deep-sage">
             {product.name}
           </Link>
         </h3>
-        <p className="mt-1 line-clamp-2 text-[12px] leading-relaxed text-muted">
+        <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-muted sm:text-[12px]">
           {product.short_description}
         </p>
 
-        <div className="mt-auto pt-3">
-          <p className="text-[13px] font-bold text-deep-sage">
+        <div className="mt-auto pt-2.5 sm:pt-3">
+          <p className="text-[12px] font-bold text-deep-sage sm:text-[13px]">
             Mulai {formatRupiah(product.base_price)}
           </p>
-          <div className="mt-2.5 flex flex-wrap items-center gap-x-5 gap-y-2">
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 sm:mt-2.5 sm:gap-x-5 sm:gap-y-2">
             <Link
               href={href}
-              className="editorial-underline min-h-[40px] text-charcoal hover:text-deep-sage"
+              className="editorial-underline min-h-[36px] text-charcoal hover:text-deep-sage sm:min-h-[40px]"
             >
               Lihat Detail ↗
             </Link>
@@ -92,14 +92,14 @@ export function ProductCard({ product }: { product: ProductWithRelations }) {
                   href={previewLink.href}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="editorial-underline min-h-[40px] text-deep-sage"
+                  className="editorial-underline min-h-[36px] text-deep-sage sm:min-h-[40px]"
                 >
                   Tautan Undangan ↗
                 </a>
               ) : (
                 <Link
                   href={previewLink.href}
-                  className="editorial-underline min-h-[40px] text-deep-sage"
+                  className="editorial-underline min-h-[36px] text-deep-sage sm:min-h-[40px]"
                 >
                   Tautan Undangan ↗
                 </Link>

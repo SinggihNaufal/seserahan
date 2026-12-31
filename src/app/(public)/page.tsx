@@ -178,7 +178,7 @@ export default async function HomePage() {
                 </figcaption>
               </figure>
 
-              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+              <div className="grid grid-cols-2 gap-3 sm:gap-5">
                 {lookbookPair.map((item) => (
                   <figure key={item.id} className="group flex flex-col">
                     <Link
@@ -189,7 +189,7 @@ export default async function HomePage() {
                         src={item.image}
                         alt={item.alt}
                         fill
-                        sizes="(max-width: 639px) 100vw, 240px"
+                        sizes="(max-width: 639px) 50vw, 240px"
                         className="object-cover saturate-[0.82] transition-transform duration-500 ease-[var(--ease-atelier)] group-hover:scale-[1.03]"
                       />
                     </Link>
@@ -197,7 +197,7 @@ export default async function HomePage() {
                       <p className="text-[10px] font-semibold tracking-[0.14em] text-clay uppercase">
                         {item.palette}
                       </p>
-                      <h3 className="font-serif text-xl font-medium text-charcoal">
+                      <h3 className="font-serif text-lg font-medium text-charcoal sm:text-xl">
                         {item.title}
                       </h3>
                     </figcaption>
@@ -333,42 +333,6 @@ export default async function HomePage() {
               </li>
             ))}
           </ol>
-
-          <div className="mt-8 grid grid-cols-1 gap-5 md:grid-cols-2">
-            <article className="flex flex-col rounded-[10px] border border-border border-t-2 border-t-deep-sage bg-paper p-6 sm:p-7">
-              <p className="eyebrow">Ketentuan Sewa Seserahan</p>
-              <h3 className="mt-2 font-serif text-[26px] leading-snug font-medium text-charcoal">
-                Khusus Sewa &amp; Terjadwal
-              </h3>
-              <ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-muted">
-                <li>Seluruh box dan nampan khusus sewa dengan jadwal pengembalian tercatat.</li>
-                <li>Denda kerusakan mulai Rp50.000/unit sesuai tingkat kerusakan.</li>
-              </ul>
-              <Link
-                href="/ketentuan#sewa-seserahan"
-                className="editorial-underline mt-auto pt-5 self-start text-deep-sage"
-              >
-                Baca ketentuan sewa ↗
-              </Link>
-            </article>
-
-            <article className="flex flex-col rounded-[10px] border border-border border-t-2 border-t-clay bg-paper p-6 sm:p-7">
-              <p className="eyebrow">Ketentuan Undangan Digital</p>
-              <h3 className="mt-2 font-serif text-[26px] leading-snug font-medium text-charcoal">
-                Hosting Aktif Maks. 1 Tahun
-              </h3>
-              <ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-muted">
-                <li>Masa aktif hosting website maksimal 1 tahun sejak publikasi.</li>
-                <li>Data mempelai, jadwal akad/resepsi, dan tautan Google Maps diisi saat checkout.</li>
-              </ul>
-              <Link
-                href="/ketentuan#undangan-digital"
-                className="editorial-underline mt-auto pt-5 self-start text-deep-sage"
-              >
-                Baca ketentuan undangan ↗
-              </Link>
-            </article>
-          </div>
         </div>
       </section>
 

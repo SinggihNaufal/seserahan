@@ -38,35 +38,35 @@ export function CategoryFeature() {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 gap-[22px] md:grid-cols-2">
+        <div className="grid grid-cols-2 gap-3 sm:gap-5 md:gap-[22px]">
           {CATEGORIES.map((item) => (
             <Link
               key={item.href}
               href={item.href}
-              className="group relative block h-[360px] overflow-hidden bg-[#d5d5c9] md:h-[440px]"
+              className="group relative block h-[240px] overflow-hidden bg-[#d5d5c9] sm:h-[340px] md:h-[440px]"
             >
               <Image
                 src={item.image}
                 alt={item.alt}
                 fill
-                sizes="(max-width: 767px) 100vw, 560px"
+                sizes="(max-width: 767px) 50vw, 560px"
                 className="object-cover saturate-[0.78] transition-transform duration-500 ease-[var(--ease-atelier)] group-hover:scale-[1.04]"
               />
               <div
                 aria-hidden="true"
                 className="absolute inset-0 bg-gradient-to-t from-[#1d241ed9] via-[#1d241e55] to-transparent"
               />
-              <div className="absolute right-6 bottom-7 left-7 z-10 text-white">
-                <p className="text-[10px] font-bold tracking-[0.2em] text-[#e6d8c7] uppercase">
+              <div className="absolute right-3 bottom-4 left-3 z-10 text-white sm:right-6 sm:bottom-7 sm:left-7">
+                <p className="hidden text-[10px] font-bold tracking-[0.2em] text-[#e6d8c7] uppercase sm:block">
                   {item.eyebrow}
                 </p>
-                <h3 className="mt-1.5 font-serif text-[38px] leading-none font-medium text-white md:text-[43px]">
+                <h3 className="mt-1 font-serif text-[22px] leading-none font-medium text-white sm:mt-1.5 sm:text-[34px] md:text-[43px]">
                   {item.title}
                 </h3>
-                <p className="mt-2 max-w-[310px] text-xs leading-relaxed text-white/90">
+                <p className="mt-2 hidden max-w-[310px] text-xs leading-relaxed text-white/90 sm:block">
                   {item.desc}
                 </p>
-                <span className="editorial-underline mt-4 text-white">{item.cta}</span>
+                <span className="editorial-underline mt-2.5 text-white sm:mt-4">{item.cta}</span>
               </div>
             </Link>
           ))}

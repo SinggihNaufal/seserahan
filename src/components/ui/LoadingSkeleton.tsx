@@ -2,7 +2,7 @@ export function ProductGridSkeleton({ count = 6 }: { count?: number }) {
   return (
     <div aria-busy="true" aria-live="polite">
       <span className="sr-only">Memuat katalog produk...</span>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 lg:gap-7">
+      <div className="grid grid-cols-2 gap-3.5 sm:gap-6 lg:grid-cols-3 lg:gap-7">
         {Array.from({ length: count }).map((_, index) => (
           <div
             key={index}

@@ -103,38 +103,42 @@ export default function TentangPage() {
         </div>
       </section>
 
-      <section className="mt-14 grid grid-cols-1 gap-6 md:grid-cols-2">
-        <figure className="space-y-3">
+      <section className="mt-14 grid grid-cols-2 gap-3.5 sm:gap-6">
+        <figure className="space-y-2 sm:space-y-3">
           <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#e5e1d7]">
             <Image
               src="/images/hero-sunlit-arch.jpg"
               alt="Cahaya pagi menyinari kotak seserahan akrilik bening"
               fill
-              sizes="(max-width: 767px) 100vw, 540px"
+              sizes="(max-width: 767px) 50vw, 540px"
               className="object-cover saturate-[0.82]"
             />
           </div>
           <figcaption>
-            <h3 className="font-serif text-2xl font-medium text-charcoal">Sewa Seserahan</h3>
-            <p className="mt-1 text-sm leading-relaxed text-muted">
+            <h3 className="font-serif text-lg font-medium text-charcoal sm:text-2xl">
+              Sewa Seserahan
+            </h3>
+            <p className="mt-1 text-xs leading-relaxed text-muted sm:text-sm">
               Koleksi box akrilik dan nampan kayu jati muda dengan pilihan pita sesuai warna acara.
             </p>
           </figcaption>
         </figure>
 
-        <figure className="space-y-3">
+        <figure className="space-y-2 sm:space-y-3">
           <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#e5e1d7]">
             <Image
               src="/images/feature-bridal-meadow.jpg"
               alt="Suasana taman botanical cerah sebagai referensi palet warna pernikahan"
               fill
-              sizes="(max-width: 767px) 100vw, 540px"
+              sizes="(max-width: 767px) 50vw, 540px"
               className="object-cover saturate-[0.82]"
             />
           </div>
           <figcaption>
-            <h3 className="font-serif text-2xl font-medium text-charcoal">Undangan Digital</h3>
-            <p className="mt-1 text-sm leading-relaxed text-muted">
+            <h3 className="font-serif text-lg font-medium text-charcoal sm:text-2xl">
+              Undangan Digital
+            </h3>
+            <p className="mt-1 text-xs leading-relaxed text-muted sm:text-sm">
               Tampilan website editorial dengan tautan Google Maps dan masa aktif hosting maksimal
               1 tahun.
             </p>

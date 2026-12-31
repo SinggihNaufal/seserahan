@@ -88,13 +88,13 @@ export default async function GaleriPage({
         <p className="py-2 text-xs text-muted">{items.length} foto</p>
       </div>
 
-      <section className="mt-10 grid grid-cols-1 gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
+      <section className="mt-10 grid grid-cols-2 gap-x-3.5 gap-y-7 sm:gap-x-6 sm:gap-y-10 lg:grid-cols-3">
         {items.map((item, idx) => {
           const wideSpan = activeFilter === "semua" && idx === 0;
           return (
             <figure
               key={item.id}
-              className={`flex flex-col ${wideSpan ? "sm:col-span-2" : ""}`}
+              className={`flex flex-col ${wideSpan ? "col-span-2" : ""}`}
             >
               <div
                 className={`relative w-full overflow-hidden bg-[#e5e1d7] ${
@@ -109,26 +109,28 @@ export default async function GaleriPage({
                   sizes={
                     wideSpan
                       ? "(max-width: 1023px) 100vw, 740px"
-                      : "(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 360px"
+                      : "(max-width: 1023px) 50vw, 360px"
                   }
                   className="object-cover saturate-[0.82]"
                 />
-                <span className="absolute top-3 left-3 bg-paper/95 px-2.5 py-1.5 text-[10px] font-medium tracking-[0.1em] text-charcoal uppercase">
+                <span className="absolute top-2 left-2 bg-paper/95 px-1.5 py-1 text-[8px] font-medium tracking-[0.08em] text-charcoal uppercase sm:top-3 sm:left-3 sm:px-2.5 sm:py-1.5 sm:text-[10px] sm:tracking-[0.1em]">
                   {item.category === "undangan_digital" ? "Undangan Digital" : "Sewa Seserahan"}
                 </span>
               </div>
 
-              <figcaption className="mt-3.5 flex flex-1 flex-col">
-                <p className="text-[10px] font-semibold tracking-[0.16em] text-clay uppercase">
+              <figcaption className="mt-3 flex flex-1 flex-col sm:mt-3.5">
+                <p className="text-[9px] font-semibold tracking-[0.14em] text-clay uppercase sm:text-[10px] sm:tracking-[0.16em]">
                   {item.palette}
                 </p>
-                <h2 className="mt-1 font-serif text-[26px] leading-snug font-medium text-charcoal">
+                <h2 className="mt-1 font-serif text-[18px] leading-snug font-medium text-charcoal sm:text-[26px]">
                   {item.title}
                 </h2>
-                <p className="mt-1.5 text-sm leading-relaxed text-muted">{item.materialNote}</p>
+                <p className="mt-1.5 text-xs leading-relaxed text-muted sm:text-sm">
+                  {item.materialNote}
+                </p>
                 <Link
                   href={item.ctaHref}
-                  className="editorial-underline mt-auto pt-4 self-start text-deep-sage"
+                  className="editorial-underline mt-auto pt-3 self-start text-deep-sage sm:pt-4"
                 >
                   {item.ctaLabel} ↗
                 </Link>
