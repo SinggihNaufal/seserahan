@@ -1,46 +1,39 @@
-# Wedding Atelier (MVP)
+# Serah.in
 
-Website katalog dan pemesanan produk pernikahan (Seserahan & Undangan Digital) berbasis Next.js 16 App Router (menggunakan `src/proxy.ts`), TypeScript, Tailwind CSS v4, dan Supabase.
+**Serah.in** adalah layanan katalog dan pemesanan kebutuhan pernikahan yang menghadirkan dua layanan utama dalam satu tempat: **sewa seserahan pernikahan** dan **pembuatan undangan digital**.
 
-## Menjalankan Secara Lokal
+## Layanan Utama
 
-1. Salin `.env.example` menjadi `.env.local` lalu isi konfigurasi Supabase:
-   - `NEXT_PUBLIC_SUPABASE_URL`
-   - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
-   - `SUPABASE_SERVICE_ROLE_KEY` (hanya dipakai di server, jangan kirim ke client)
-   - `NEXT_PUBLIC_SITE_URL` (default `http://localhost:3000`)
-   - `DEMO_PAYMENT_ENABLED=true` dan `NEXT_PUBLIC_DEMO_PAYMENT_ENABLED=true`
-   - `NEXT_PUBLIC_BUSINESS_NAME` dan `NEXT_PUBLIC_WHATSAPP_NUMBER`
+- **Sewa Seserahan Pernikahan**: pilihan paket kotak dan dekorasi seserahan khusus sewa (bukan beli putus), lengkap dengan jadwal pengambilan dan pengembalian.
+- **Undangan Digital**: pilihan tema website undangan siap pakai yang dapat ditinjau terlebih dahulu sebelum dipesan, dengan masa aktif hosting hingga 1 tahun.
 
-2. Jalankan migrasi SQL secara berurutan di SQL Editor Supabase:
-   1. `supabase/migrations/0001_initial_schema.sql`
-   2. `supabase/migrations/0002_rls_policies.sql`
-   3. `supabase/migrations/0003_seed_data.sql`
-   4. `supabase/migrations/0004_cart_rental_terms.sql` (keranjang multi-produk, ketentuan sewa/digital, tanggal pengembalian & denda)
-   5. `supabase/migrations/0005_invitation_preview_and_details.sql` (kolom `preview_url` tautan pratinjau undangan digital)
+## Pengalaman Pelanggan
 
-3. Untuk mengangkat akun admin pertama, daftar dulu lewat `/register`, lalu jalankan di SQL Editor Supabase:
-   ```sql
-   update public.profiles
-   set role = 'admin'
-   where id = (select id from auth.users where email = 'admin@email-anda.com');
-   ```
+- **Katalog Terpadu & Pencarian Cepat**: jelajahi seluruh koleksi seserahan dan undangan digital dalam satu menu dengan saran pencarian otomatis.
+- **Galeri & Detail Produk**: setiap produk dilengkapi beberapa foto yang dapat digeser, pilihan paket, harga, dan ringkasan ketentuan layanan.
+- **Keranjang Fleksibel**: gabungkan beberapa produk sekaligus, atur jumlah unit, lalu pilih produk mana saja yang ingin langsung di-checkout.
+- **Formulir Pesanan Lengkap**: pengisian jadwal sewa dan pengembalian untuk seserahan, serta data mempelai, jadwal akad/resepsi, alamat, dan tautan Google Maps untuk undangan digital.
+- **Riwayat & Detail Pesanan**: pantau status pesanan dan pembayaran langsung dari halaman **Keranjang** maupun menu **Akun**.
 
-4. Jalankan perintah berikut:
-   ```bash
-   npm install
-   npm run dev
-   ```
+## Pengelolaan Studio (Panel Admin)
 
-## Verifikasi
+- **Ringkasan & Grafik Sparkline**: pantau tren pesanan, pesanan yang belum dibayar, pembeli terdaftar, omzet lunas, serta komposisi layanan.
+- **Kelola Katalog**: tambah, ubah, atur hingga 7 foto, tandai favorit beranda, nonaktifkan, atau hapus produk dan kategori.
+- **Pesanan & Pengembalian**: kelola data pembeli, perbarui status pesanan, catat tanggal pengembalian barang sewa, serta denda bila terjadi keterlambatan atau kerusakan.
+- **Pembayaran & Laporan Pajak**: filter transaksi berdasarkan periode, lihat grafik transaksi, dan cetak laporan format PDF untuk kebutuhan rekapitulasi pajak.
+- **Data Pembeli & Log Aktivitas**: lihat daftar pelanggan beserta riwayat transaksi dan catatan perubahan yang dilakukan oleh pengelola.
 
-```bash
-npm test
-npm run typecheck
-npm run lint
-npm run build
-```
+## Alur Pemesanan
 
-## Catatan Pembayaran
+1. Pilih paket sewa seserahan atau tema undangan digital dari katalog.
+2. Tambahkan ke keranjang dan atur jumlah yang diinginkan.
+3. Centang produk yang ingin dipesan, lalu lengkapi data pembeli dan jadwal acara.
+4. Selesaikan pembayaran melalui QRIS.
+5. Pantau status pesanan dan detail pengembalian atau pembuatan undangan melalui akun Anda.
 
-Versi MVP ini menggunakan simulasi **QRIS DEMO** dengan payload non-EMVCo. Tombol simulasi hanya aktif bila `DEMO_PAYMENT_ENABLED=true` dan seluruh transaksi tercatat dengan status `paid_demo` serta badge `DEMO`.
+## Ketentuan Singkat
+
+- **Sewa Seserahan**: khusus sewa dengan masa standar 3 hari. Denda kerusakan ringan atau sedang mulai **Rp50.000/unit**, dan keterlambatan pengembalian **Rp25.000/hari/set**.
+- **Undangan Digital**: masa aktif hosting website maksimal **1 tahun** sejak tanggal publikasi atau acara. Revisi teks mengikuti kuota paket yang dipilih.
+
+Ketentuan lengkap dapat dibaca langsung pada halaman **Ketentuan** di dalam website.
