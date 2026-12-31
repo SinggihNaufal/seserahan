@@ -1,0 +1,77 @@
+import Image from "next/image";
+import Link from "next/link";
+
+const CATEGORIES = [
+  {
+    href: "/produk?kategori=seserahan",
+    image: "/images/cat-seserahan.jpg",
+    alt: "Koleksi box seserahan pernikahan",
+    eyebrow: "The art of giving · Khusus sewa",
+    title: "Seserahan",
+    desc: "Hantaran sewa yang dirangkai dengan perhatian pada setiap detail.",
+    cta: "Jelajahi seserahan ↗",
+  },
+  {
+    href: "/produk?kategori=undangan-digital",
+    image: "/images/cat-undangan.jpg",
+    alt: "Koleksi tema undangan digital pernikahan",
+    eyebrow: "The first impression · Hosting 1 tahun",
+    title: "Undangan Digital",
+    desc: "Cara personal untuk mengundang orang-orang tersayang.",
+    cta: "Temukan undangan ↗",
+  },
+];
+
+export function CategoryFeature() {
+  return (
+    <section id="koleksi" className="scroll-mt-20 bg-paper py-16 lg:py-[88px]">
+      <div className="page-container">
+        <div className="mb-8 flex flex-col justify-between gap-4 md:flex-row md:items-end">
+          <div>
+            <p className="eyebrow">Explore our collections</p>
+            <h2 className="mt-2 font-serif text-[clamp(2.25rem,4vw,3rem)] leading-[0.98] font-medium text-charcoal">
+              For every part of your story.
+            </h2>
+          </div>
+          <p className="max-w-[350px] text-[13px] leading-relaxed text-muted">
+            Dua koleksi pilihan yang dirancang untuk menemani perjalanan menuju hari istimewa Anda.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 gap-[22px] md:grid-cols-2">
+          {CATEGORIES.map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              className="group relative block h-[360px] overflow-hidden bg-[#d5d5c9] md:h-[440px]"
+            >
+              <Image
+                src={item.image}
+                alt={item.alt}
+                fill
+                sizes="(max-width: 767px) 100vw, 560px"
+                className="object-cover saturate-[0.78] transition-transform duration-500 ease-[var(--ease-atelier)] group-hover:scale-[1.04]"
+              />
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 bg-gradient-to-t from-[#1d241ed9] via-[#1d241e55] to-transparent"
+              />
+              <div className="absolute right-6 bottom-7 left-7 z-10 text-white">
+                <p className="text-[10px] font-bold tracking-[0.2em] text-[#e6d8c7] uppercase">
+                  {item.eyebrow}
+                </p>
+                <h3 className="mt-1.5 font-serif text-[38px] leading-none font-medium text-white md:text-[43px]">
+                  {item.title}
+                </h3>
+                <p className="mt-2 max-w-[310px] text-xs leading-relaxed text-white/90">
+                  {item.desc}
+                </p>
+                <span className="editorial-underline mt-4 text-white">{item.cta}</span>
+              </div>
+            </Link>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
