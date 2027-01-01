@@ -118,7 +118,7 @@ export function SparklineAreaChart({
       viewBox={`0 0 ${chartW} ${chartH}`}
       role="img"
       aria-label={ariaLabel}
-      className="h-auto w-full min-w-[360px]"
+      className={count > 7 ? "h-auto w-full min-w-[440px]" : "h-auto w-full"}
     >
       <defs>
         <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">

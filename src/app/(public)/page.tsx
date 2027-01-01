@@ -10,22 +10,26 @@ import {
 } from "@/components/ui/BotanicalAccent";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { getFeaturedProducts } from "@/lib/data/catalog";
+import { getPublicCatalogFilters } from "@/lib/data/filters";
 import { getPublicGalleryItems } from "@/lib/data/gallery";
 import {
   ORDER_STEPS,
   SERVICE_COMPARISON,
   STUDIO_FAQS,
 } from "@/lib/data/studioContent";
+import { getCatalogFilterByKey } from "@/lib/domain/catalogFilters";
 import { isUnoptimizedImageUrl } from "@/lib/domain/orders";
 import { getBusinessConfig } from "@/lib/supabase/env";
 
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
-  const [{ configured, error, products }, { items: galleryItems }] = await Promise.all([
-    getFeaturedProducts(6),
-    getPublicGalleryItems(),
-  ]);
+  const [{ configured, error, products }, { items: galleryItems }, catalogFilters] =
+    await Promise.all([
+      getFeaturedProducts(6),
+      getPublicGalleryItems(),
+      getPublicCatalogFilters(),
+    ]);
   const { name, whatsappNumber } = getBusinessConfig();
   const waHref = `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(
     `Halo ${name}, saya ingin berkonsultasi mengenai hias dan sewa seserahan atau undangan digital.`
@@ -33,7 +37,7 @@ export default async function HomePage() {
 
   const lookbookFeature = galleryItems[0];
   const lookbookWide =
-    galleryItems.find((item) => item.category === "undangan_digital") ?? galleryItems[1];
+    galleryItems.slice(1).find((item) => item.category === "undangan_digital") ?? galleryItems[1];
   const lookbookPair = galleryItems
     .filter((item) => item.id !== lookbookFeature?.id && item.id !== lookbookWide?.id)
     .slice(0, 2);
@@ -90,7 +94,7 @@ export default async function HomePage() {
               actionHref="/produk"
             />
           ) : (
-            <ProductGrid products={products} />
+            <ProductGrid products={products} catalogFilters={catalogFilters} />
           )}
         </div>
       </section>
@@ -119,11 +123,7 @@ export default async function HomePage() {
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.08fr_0.92fr]">
             <figure className="group flex flex-col">
               <Link
-                href={
-                  lookbookFeature.category === "undangan_digital"
-                    ? "/galeri?kategori=undangan-digital"
-                    : "/galeri?kategori=seserahan"
-                }
+                href={lookbookFeature.ctaHref}
                 className="relative block aspect-[4/5] w-full overflow-hidden bg-[#e5e1d7]"
               >
                 <Image
@@ -135,19 +135,61 @@ export default async function HomePage() {
                   unoptimized={isUnoptimizedImageUrl(lookbookFeature.image)}
                   className="object-cover saturate-[0.82] transition-transform duration-500 ease-[var(--ease-atelier)] group-hover:scale-[1.03]"
                 />
+                <span className="absolute top-3 left-3 bg-paper/95 px-2.5 py-1.5 text-[10px] font-medium tracking-[0.1em] text-charcoal uppercase">
+                  {lookbookFeature.category === "undangan_digital"
+                    ? "Undangan Digital"
+                    : "Hias dan Sewa Seserahan"}
+                </span>
               </Link>
-              <figcaption className="mt-3 flex flex-wrap items-baseline justify-between gap-2">
+              <figcaption className="mt-3 space-y-2">
                 <div>
-                  <p className="text-[10px] font-semibold tracking-[0.16em] text-clay uppercase">
-                    {lookbookFeature.palette}
-                  </p>
-                  <h3 className="font-serif text-2xl font-medium text-charcoal">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {getCatalogFilterByKey(lookbookFeature.filterKey, catalogFilters) ? (
+                      <Link
+                        href={lookbookFeature.ctaHref}
+                        className="rounded-full border border-border bg-ivory px-2.5 py-0.5 text-[10px] font-medium text-deep-sage transition-colors hover:border-deep-sage"
+                      >
+                        {getCatalogFilterByKey(lookbookFeature.filterKey, catalogFilters)!.label}
+                      </Link>
+                    ) : null}
+                    <p className="text-[10px] font-semibold tracking-[0.16em] text-clay uppercase">
+                      {lookbookFeature.palette}
+                    </p>
+                  </div>
+                  <h3 className="mt-1 font-serif text-2xl font-medium text-charcoal">
                     {lookbookFeature.title}
                   </h3>
                 </div>
-                <p className="max-w-xs text-xs leading-relaxed text-muted">
-                  {lookbookFeature.materialNote}
-                </p>
+                <dl className="grid grid-cols-1 gap-1.5 border-t border-border/70 pt-2.5 text-xs leading-relaxed sm:grid-cols-2 sm:gap-x-4">
+                  {lookbookFeature.materials ? (
+                    <div>
+                      <dt className="font-semibold text-charcoal">Bahan</dt>
+                      <dd className="text-muted">{lookbookFeature.materials}</dd>
+                    </div>
+                  ) : null}
+                  {lookbookFeature.tools ? (
+                    <div>
+                      <dt className="font-semibold text-charcoal">
+                        {lookbookFeature.category === "undangan_digital"
+                          ? "Fitur & Kelengkapan"
+                          : "Alat & Kelengkapan"}
+                      </dt>
+                      <dd className="text-muted">{lookbookFeature.tools}</dd>
+                    </div>
+                  ) : null}
+                  {lookbookFeature.extraNote ? (
+                    <div className="sm:col-span-2">
+                      <dt className="font-semibold text-charcoal">Lainnya</dt>
+                      <dd className="text-muted">{lookbookFeature.extraNote}</dd>
+                    </div>
+                  ) : null}
+                </dl>
+                <Link
+                  href={lookbookFeature.ctaHref}
+                  className="editorial-underline pt-1 text-deep-sage"
+                >
+                  {lookbookFeature.ctaLabel} ↗
+                </Link>
               </figcaption>
             </figure>
 
@@ -155,11 +197,7 @@ export default async function HomePage() {
               {lookbookWide ? (
               <figure className="group flex flex-col">
                 <Link
-                  href={
-                    lookbookWide.category === "undangan_digital"
-                      ? "/galeri?kategori=undangan-digital"
-                      : "/galeri?kategori=seserahan"
-                  }
+                  href={lookbookWide.ctaHref}
                   className="relative block aspect-[16/10] w-full overflow-hidden bg-[#e5e1d7]"
                 >
                   <Image
@@ -171,27 +209,68 @@ export default async function HomePage() {
                     unoptimized={isUnoptimizedImageUrl(lookbookWide.image)}
                     className="object-cover saturate-[0.84] transition-transform duration-500 ease-[var(--ease-atelier)] group-hover:scale-[1.03]"
                   />
+                  <span className="absolute top-3 left-3 bg-paper/95 px-2.5 py-1.5 text-[10px] font-medium tracking-[0.1em] text-charcoal uppercase">
+                    {lookbookWide.category === "undangan_digital"
+                      ? "Undangan Digital"
+                      : "Hias dan Sewa Seserahan"}
+                  </span>
                 </Link>
-                <figcaption className="mt-2.5">
-                  <p className="text-[10px] font-semibold tracking-[0.16em] text-clay uppercase">
-                    {lookbookWide.palette}
-                  </p>
+                <figcaption className="mt-2.5 space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {getCatalogFilterByKey(lookbookWide.filterKey, catalogFilters) ? (
+                      <Link
+                        href={lookbookWide.ctaHref}
+                        className="rounded-full border border-border bg-ivory px-2.5 py-0.5 text-[10px] font-medium text-deep-sage transition-colors hover:border-deep-sage"
+                      >
+                        {getCatalogFilterByKey(lookbookWide.filterKey, catalogFilters)!.label}
+                      </Link>
+                    ) : null}
+                    <p className="text-[10px] font-semibold tracking-[0.16em] text-clay uppercase">
+                      {lookbookWide.palette}
+                    </p>
+                  </div>
                   <h3 className="font-serif text-[22px] font-medium text-charcoal">
                     {lookbookWide.title}
                   </h3>
+                  <dl className="space-y-1 border-t border-border/70 pt-2 text-xs leading-relaxed">
+                    {lookbookWide.materials ? (
+                      <div>
+                        <dt className="inline font-semibold text-charcoal">Bahan: </dt>
+                        <dd className="inline text-muted">{lookbookWide.materials}</dd>
+                      </div>
+                    ) : null}
+                    {lookbookWide.tools ? (
+                      <div>
+                        <dt className="inline font-semibold text-charcoal">
+                          {lookbookWide.category === "undangan_digital" ? "Fitur: " : "Alat: "}
+                        </dt>
+                        <dd className="inline text-muted">{lookbookWide.tools}</dd>
+                      </div>
+                    ) : null}
+                    {lookbookWide.extraNote ? (
+                      <div>
+                        <dt className="inline font-semibold text-charcoal">Lainnya: </dt>
+                        <dd className="inline text-muted">{lookbookWide.extraNote}</dd>
+                      </div>
+                    ) : null}
+                  </dl>
+                  <Link
+                    href={lookbookWide.ctaHref}
+                    className="editorial-underline pt-1 text-deep-sage"
+                  >
+                    {lookbookWide.ctaLabel} ↗
+                  </Link>
                 </figcaption>
               </figure>
               ) : null}
 
               <div className="grid grid-cols-2 gap-3 sm:gap-5">
-                {lookbookPair.map((item) => (
+                {lookbookPair.map((item) => {
+                  const pairFilter = getCatalogFilterByKey(item.filterKey, catalogFilters);
+                  return (
                   <figure key={item.id} className="group flex flex-col">
                     <Link
-                      href={
-                        item.category === "undangan_digital"
-                          ? "/galeri?kategori=undangan-digital"
-                          : "/galeri?kategori=seserahan"
-                      }
+                      href={item.ctaHref}
                       className="relative block aspect-[4/3] w-full overflow-hidden bg-[#e5e1d7]"
                     >
                       <Image
@@ -203,17 +282,55 @@ export default async function HomePage() {
                         unoptimized={isUnoptimizedImageUrl(item.image)}
                         className="object-cover saturate-[0.82] transition-transform duration-500 ease-[var(--ease-atelier)] group-hover:scale-[1.03]"
                       />
+                      <span className="absolute top-2 left-2 bg-paper/95 px-2 py-1 text-[9px] font-medium tracking-[0.08em] text-charcoal uppercase">
+                        {item.category === "undangan_digital"
+                          ? "Undangan Digital"
+                          : "Hias dan Sewa Seserahan"}
+                      </span>
                     </Link>
-                    <figcaption className="mt-2">
-                      <p className="text-[10px] font-semibold tracking-[0.14em] text-clay uppercase">
-                        {item.palette}
-                      </p>
-                      <h3 className="font-serif text-lg font-medium text-charcoal sm:text-xl">
+                    <figcaption className="mt-2 flex flex-1 flex-col">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {pairFilter ? (
+                          <Link
+                            href={item.ctaHref}
+                            className="rounded-full border border-border bg-ivory px-2 py-0.5 text-[9px] font-medium text-deep-sage transition-colors hover:border-deep-sage"
+                          >
+                            {pairFilter.label}
+                          </Link>
+                        ) : null}
+                        <p className="text-[10px] font-semibold tracking-[0.14em] text-clay uppercase">
+                          {item.palette}
+                        </p>
+                      </div>
+                      <h3 className="mt-1 font-serif text-lg font-medium text-charcoal sm:text-xl">
                         {item.title}
                       </h3>
+                      <dl className="mt-1.5 space-y-0.5 text-[11px] leading-snug text-muted">
+                        {item.materials ? (
+                          <div className="line-clamp-2">
+                            <dt className="inline font-semibold text-charcoal">Bahan: </dt>
+                            <dd className="inline">{item.materials}</dd>
+                          </div>
+                        ) : null}
+                        {item.tools ? (
+                          <div className="line-clamp-2">
+                            <dt className="inline font-semibold text-charcoal">
+                              {item.category === "undangan_digital" ? "Fitur: " : "Alat: "}
+                            </dt>
+                            <dd className="inline">{item.tools}</dd>
+                          </div>
+                        ) : null}
+                      </dl>
+                      <Link
+                        href={item.ctaHref}
+                        className="editorial-underline mt-auto pt-2 self-start text-[10px] text-deep-sage sm:text-[11px]"
+                      >
+                        {item.ctaLabel} ↗
+                      </Link>
                     </figcaption>
                   </figure>
-                ))}
+                  );
+                })}
               </div>
             </div>
           </div>
@@ -400,11 +517,9 @@ export default async function HomePage() {
       </section>
 
       <section className="bg-linen px-5 py-16 text-center lg:py-[75px]">
-        <span aria-hidden="true" className="block font-serif text-[60px] leading-none text-sage">
-          “
-        </span>
-        <blockquote className="mx-auto mt-2 mb-5 max-w-[700px] font-serif text-[26px] leading-[1.2] text-charcoal italic md:text-[32px]">
-          It is the thoughtful details that turn a beautiful day into a story worth remembering.
+        <blockquote className="mx-auto mb-5 max-w-[720px] font-serif text-[26px] leading-[1.25] text-charcoal italic md:text-[32px]">
+          &ldquo;It is the thoughtful details that turn a beautiful day into a story worth
+          remembering.&rdquo;
         </blockquote>
         <p className="text-[10px] tracking-[0.2em] text-muted uppercase">
           {name} · Made with intention
@@ -426,7 +541,7 @@ export default async function HomePage() {
         <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
           <Link
             href="/produk"
-            className="inline-flex min-h-[44px] items-center justify-center rounded-[30px] border border-paper bg-paper px-6 py-3 text-[11px] font-medium tracking-[0.12em] text-deep-sage uppercase transition-transform hover:-translate-y-0.5 hover:bg-ivory"
+            className="inline-flex min-h-[44px] items-center justify-center rounded-[30px] border border-paper bg-paper px-6 py-3 text-[11px] font-medium tracking-[0.12em] text-deep-sage uppercase transition-transform hover:-translate-y-0.5 hover:bg-ivory focus-visible:outline-paper"
           >
             Jelajahi koleksi ↗
           </Link>
@@ -434,7 +549,7 @@ export default async function HomePage() {
             href={waHref}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex min-h-[44px] items-center justify-center rounded-[30px] border border-paper/75 px-6 py-3 text-[11px] font-medium tracking-[0.12em] text-paper uppercase transition-colors hover:bg-paper/10"
+            className="inline-flex min-h-[44px] items-center justify-center rounded-[30px] border border-paper/75 px-6 py-3 text-[11px] font-medium tracking-[0.12em] text-paper uppercase transition-colors hover:bg-paper/10 focus-visible:outline-paper"
           >
             WhatsApp Studio
           </a>

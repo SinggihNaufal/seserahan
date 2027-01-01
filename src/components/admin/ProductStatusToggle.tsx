@@ -31,9 +31,9 @@ export function ProductStatusToggle({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className={`inline-flex min-h-[36px] items-center rounded-full border px-3 text-xs font-medium ${
+        className={`inline-flex min-h-[36px] items-center rounded-full border px-3 text-xs font-medium transition-colors ${
           isActive
-            ? "border-border-strong bg-paper text-charcoal hover:bg-surface-subtle"
+            ? "border-button-secondary-border bg-button-secondary text-button-secondary-ink hover:border-button-secondary-border-hover hover:bg-button-secondary-hover"
             : "border-success bg-success-bg text-success-ink"
         }`}
       >

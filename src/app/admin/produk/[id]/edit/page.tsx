@@ -3,6 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { requireAdmin } from "@/lib/auth/guards";
+import { getAdminCatalogFilters } from "@/lib/data/filters";
+import { isMainCategorySlug } from "@/lib/domain/catalogFilters";
 import { createClient } from "@/lib/supabase/server";
 import { ProductForm } from "@/components/admin/ProductForm";
 import type { Category, ProductWithRelations } from "@/types/database";
@@ -22,13 +24,14 @@ export default async function EditProductPage({
   await requireAdmin(`/admin/produk/${id}/edit`);
   const supabase = await createClient();
 
-  const [{ data: product }, { data: categories }] = await Promise.all([
+  const [{ data: product }, { data: categories }, catalogFilters] = await Promise.all([
     supabase
       .from("products")
       .select("*, variants:product_variants(*), images:product_images(*)")
       .eq("id", id)
       .maybeSingle(),
     supabase.from("categories").select("*").order("sort_order", { ascending: true }),
+    getAdminCatalogFilters(),
   ]);
 
   if (!product) {
@@ -41,6 +44,10 @@ export default async function EditProductPage({
     );
   }
 
+  const mainCategories = ((categories ?? []) as Category[]).filter((c) =>
+    isMainCategorySlug(c.slug)
+  );
+
   return (
     <div className="space-y-6">
       <Link
@@ -52,7 +59,8 @@ export default async function EditProductPage({
       </Link>
       <h1 className="editorial-heading text-3xl sm:text-4xl">Edit Produk</h1>
       <ProductForm
-        categories={(categories ?? []) as Category[]}
+        categories={mainCategories}
+        catalogFilters={catalogFilters}
         product={product as ProductWithRelations}
       />
     </div>

@@ -19,7 +19,10 @@ export default async function CartCheckoutPage({
   searchParams: Promise<{ items?: string }>;
 }) {
   const params = await searchParams;
-  const { user, profile } = await requireUser("/checkout");
+  const nextPath = params.items
+    ? `/checkout?items=${encodeURIComponent(params.items)}`
+    : "/checkout";
+  const { user, profile } = await requireUser(nextPath);
   const cart = await getUserCart(user.id);
   const requestedIds = params.items
     ? params.items
@@ -30,7 +33,7 @@ export default async function CartCheckoutPage({
   const selectedItems = filterSelectedCartItems(cart.items, requestedIds);
 
   return (
-    <div className="page-container py-8 lg:py-14">
+    <div className="page-container py-6 lg:py-10">
       <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-muted">
         <Link href="/" className="hover:text-deep-sage">
           Beranda
@@ -45,12 +48,12 @@ export default async function CartCheckoutPage({
         </span>
       </nav>
 
-      <header className="mt-6">
-        <h1 className="editorial-heading text-[clamp(2rem,3.8vw,3rem)] leading-[1.1]">
-          Konfirmasi & Detail Pesanan
+      <header className="mt-4 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+        <h1 className="editorial-heading text-[clamp(1.9rem,3.4vw,2.75rem)] leading-[1.1]">
+          Konfirmasi &amp; Detail Pesanan
         </h1>
-        <ol aria-label="Tahap checkout" className="mt-5 flex flex-wrap items-center gap-2 text-sm">
-          <li className="status-badge bg-deep-sage text-paper">1. Detail Pembeli & Jadwal</li>
+        <ol aria-label="Tahap checkout" className="flex flex-wrap items-center gap-2 text-sm">
+          <li className="status-badge bg-deep-sage text-paper">1. Detail Pembeli &amp; Jadwal</li>
           <li aria-hidden="true" className="text-muted">
             &rsaquo;
           </li>
@@ -62,7 +65,7 @@ export default async function CartCheckoutPage({
         </ol>
       </header>
 
-      <div className="mt-8">
+      <div className="mt-6">
         {cart.migrationRequired ? (
           <EmptyState
             title="Migrasi database diperlukan"

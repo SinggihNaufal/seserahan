@@ -105,21 +105,21 @@ export function ReturnManager({
             <button
               type="button"
               onClick={() => setFee("0")}
-              className="rounded-full border border-border-strong px-2.5 py-0.5 text-[11px] font-medium text-charcoal hover:bg-surface-subtle"
+              className="rounded-full border border-button-secondary-border bg-button-secondary px-2.5 py-0.5 text-[11px] font-medium text-button-secondary-ink transition-colors hover:border-button-secondary-border-hover hover:bg-button-secondary-hover"
             >
               Rp0
             </button>
             <button
               type="button"
               onClick={() => setFee("50000")}
-              className="rounded-full border border-border-strong px-2.5 py-0.5 text-[11px] font-medium text-charcoal hover:bg-surface-subtle"
+              className="rounded-full border border-button-secondary-border bg-button-secondary px-2.5 py-0.5 text-[11px] font-medium text-button-secondary-ink transition-colors hover:border-button-secondary-border-hover hover:bg-button-secondary-hover"
             >
               Rp50.000 (Rusak 1 unit)
             </button>
             <button
               type="button"
               onClick={() => setFee("25000")}
-              className="rounded-full border border-border-strong px-2.5 py-0.5 text-[11px] font-medium text-charcoal hover:bg-surface-subtle"
+              className="rounded-full border border-button-secondary-border bg-button-secondary px-2.5 py-0.5 text-[11px] font-medium text-button-secondary-ink transition-colors hover:border-button-secondary-border-hover hover:bg-button-secondary-hover"
             >
               Rp25.000 (Telat 1 hr)
             </button>

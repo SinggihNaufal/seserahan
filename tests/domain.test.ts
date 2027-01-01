@@ -2,10 +2,40 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { sanitizeNextPath } from "../src/lib/auth/redirect.ts";
 import {
+  buildFilterCategorySlug,
+  buildFilteredCatalogHref,
+  buildGalleryCtaLabel,
+  getCatalogFiltersForCategory,
+  getMatchingCatalogFilters,
+  hasStructuredGallerySpecs,
+  isMainCategorySlug,
+  matchesCatalogFilter,
+  parseFilterCategoryRow,
+  parseGalleryFilterFromHref,
+  parseGallerySpecs,
+  parseProductDescription,
+  resolveCatalogFilter,
+  serializeGallerySpecs,
+  serializeProductDescription,
+} from "../src/lib/domain/catalogFilters.ts";
+import {
   buildDashboardAudit,
   buildPaymentPeriodReport,
   buildSparklineGeometry,
 } from "../src/lib/domain/analytics.ts";
+import {
+  amountToPercent,
+  buildRevenueDistribution,
+  computePartnerCumulativePayouts,
+  distributeEvenPercents,
+  distributePercentsByCapital,
+  formatPercentId,
+  formatPayoutDestination,
+  formatRibuanInput,
+  parseRibuanInput,
+  percentToAmount,
+  selectEvenShareTargetIds,
+} from "../src/lib/domain/revenueSharing.ts";
 import {
   buildDemoQrisPayload,
   calculateLineTotal,
@@ -860,4 +890,682 @@ test("analytics exclude cancelled orders, track unpaidAmount, and sort >18-month
 
   assert.equal(isUnoptimizedImageUrl("/images/a.jpg"), false);
   assert.equal(isUnoptimizedImageUrl("https://example.com/a.jpg"), true);
+});
+
+test("catalogFilters map gallery specs and product sub-filters accurately across categories", () => {
+  assert.ok(getCatalogFiltersForCategory("seserahan").every((o) => o.category === "seserahan"));
+  assert.ok(
+    getCatalogFiltersForCategory("undangan-digital").every((o) => o.category === "undangan_digital")
+  );
+  assert.equal(resolveCatalogFilter("seserahan", "akrilik")?.label, "Box Akrilik");
+  assert.equal(resolveCatalogFilter("undangan-digital", "akrilik"), null);
+  assert.equal(resolveCatalogFilter("semua", "editorial")?.category, "undangan_digital");
+
+  const acrylicProduct = {
+    product_type: "seserahan" as const,
+    name: "Paket Seserahan Ivory Akrilik",
+    slug: "paket-seserahan-ivory-akrilik",
+    short_description: "Box akrilik bening beralas kayu oak terang.",
+    description: "Menggunakan akrilik ketebalan 3mm dan alas kayu natural.",
+  };
+  assert.equal(matchesCatalogFilter(acrylicProduct, "akrilik"), true);
+  assert.equal(matchesCatalogFilter(acrylicProduct, "kayu"), true);
+  assert.equal(matchesCatalogFilter(acrylicProduct, "editorial"), false);
+  assert.deepEqual(
+    getMatchingCatalogFilters(acrylicProduct).map((o) => o.key),
+    ["akrilik", "kayu"]
+  );
+
+  const cottonInvite = {
+    product_type: "undangan_digital" as const,
+    name: "Tema Kertas Cotton Minimal",
+    slug: "tema-kertas-cotton-minimal",
+    short_description: "Nuansa putih kertas hangat.",
+    description: "Undangan digital editorial ringan.",
+  };
+  assert.equal(matchesCatalogFilter(cottonInvite, "minimalis"), true);
+  assert.equal(matchesCatalogFilter(cottonInvite, "editorial"), true);
+  assert.equal(matchesCatalogFilter(cottonInvite, "kayu"), false);
+
+  assert.equal(
+    buildFilteredCatalogHref("seserahan", "akrilik"),
+    "/produk?kategori=seserahan&filter=akrilik"
+  );
+  assert.equal(
+    buildFilteredCatalogHref("undangan_digital", "akrilik"),
+    "/produk?kategori=undangan-digital"
+  );
+  assert.equal(buildGalleryCtaLabel("seserahan", "akrilik"), "Lihat Produk Sesuai Filter");
+  assert.equal(buildGalleryCtaLabel("seserahan", ""), "Lihat Koleksi Seserahan");
+  assert.equal(buildGalleryCtaLabel("undangan_digital", ""), "Lihat Koleksi Undangan");
+  assert.equal(
+    parseGalleryFilterFromHref("/produk?kategori=seserahan&filter=kayu", "seserahan"),
+    "kayu"
+  );
+  assert.equal(
+    parseGalleryFilterFromHref("/produk?kategori=seserahan&filter=kayu", "undangan_digital"),
+    ""
+  );
+
+  const serialized = serializeGallerySpecs({
+    materials: "Akrilik bening 3mm",
+    tools: "Box tutup penuh, pin kain",
+    extraNote: "Cocok untuk akad siang.",
+  });
+  assert.deepEqual(parseGallerySpecs(serialized), {
+    materials: "Akrilik bening 3mm",
+    tools: "Box tutup penuh, pin kain",
+    extraNote: "Cocok untuk akad siang.",
+  });
+  assert.deepEqual(
+    parseGallerySpecs("Catatan lama polos", {
+      materials: "Akrilik bawaan",
+      tools: "Pin bawaan",
+    }),
+    {
+      materials: "Akrilik bawaan",
+      tools: "Pin bawaan",
+      extraNote: "Catatan lama polos",
+    }
+  );
+
+  for (const item of STUDIO_GALLERY_ITEMS) {
+    assert.ok(item.materials.trim().length > 0, `${item.id} missing materials`);
+    assert.ok(item.tools.trim().length > 0, `${item.id} missing tools`);
+    assert.ok(
+      resolveCatalogFilter(item.category, item.filterKey),
+      `${item.id} has invalid filterKey ${item.filterKey}`
+    );
+    assert.ok(
+      item.ctaHref.includes(`filter=${item.filterKey}`),
+      `${item.id} ctaHref missing filter param`
+    );
+  }
+
+  assert.ok(
+    filterGalleryItems("seserahan", STUDIO_GALLERY_ITEMS, "kayu").every(
+      (it) => it.category === "seserahan" && it.filterKey === "kayu"
+    )
+  );
+
+  // Structured specs: clearing Lainnya must not resurrect fallback.extraNote.
+  assert.equal(hasStructuredGallerySpecs(serialized), true);
+  assert.equal(hasStructuredGallerySpecs("Catatan lama polos"), false);
+  const withoutExtra = serializeGallerySpecs({
+    materials: "Akrilik bening",
+    tools: "Pin kain",
+    extraNote: "",
+  });
+  assert.deepEqual(
+    parseGallerySpecs(withoutExtra, {
+      materials: "Fallback bahan",
+      tools: "Fallback alat",
+      extraNote: "Fallback lainnya",
+    }),
+    {
+      materials: "Akrilik bening",
+      tools: "Pin kain",
+      extraNote: "",
+    }
+  );
+
+  // Explicit product filter tags override keyword heuristics cleanly.
+  const taggedDesc = serializeProductDescription(
+    "Box akrilik bening elegan.",
+    "seserahan",
+    ["ibadah", "kayu", "editorial"] // editorial is invalid for seserahan -> stripped
+  );
+  assert.deepEqual(parseProductDescription(taggedDesc), {
+    cleanDescription: "Box akrilik bening elegan.",
+    explicitFilterKeys: ["ibadah", "kayu"],
+  });
+  const explicitProduct = {
+    product_type: "seserahan" as const,
+    name: "Paket Akrilik",
+    slug: "paket-akrilik",
+    short_description: "Akrilik bening",
+    description: taggedDesc,
+  };
+  assert.equal(matchesCatalogFilter(explicitProduct, "akrilik"), false);
+  assert.equal(matchesCatalogFilter(explicitProduct, "ibadah"), true);
+  assert.equal(matchesCatalogFilter(explicitProduct, "kayu"), true);
+  assert.deepEqual(
+    getMatchingCatalogFilters(explicitProduct).map((o) => o.key),
+    ["kayu", "ibadah"]
+  );
+
+  // Dynamic filter rows stored in categories table via flt-* slugs.
+  assert.equal(isMainCategorySlug("seserahan"), true);
+  assert.equal(isMainCategorySlug("undangan-digital"), true);
+  assert.equal(isMainCategorySlug("flt-seserahan-rotan"), false);
+  assert.equal(isMainCategorySlug("flt-meta-init"), false);
+  assert.equal(buildFilterCategorySlug("seserahan", "rotan"), "flt-seserahan-rotan");
+  assert.equal(buildFilterCategorySlug("undangan_digital", "jawa"), "flt-undangan-jawa");
+  assert.equal(parseFilterCategoryRow({ id: "1", slug: "seserahan", name: "Seserahan" }), null);
+  assert.equal(parseFilterCategoryRow({ id: "2", slug: "flt-meta-init", name: "Init" }), null);
+
+  const customRow = parseFilterCategoryRow({
+    id: "uuid-rotan",
+    slug: "flt-seserahan-rotan",
+    name: "Box Rotan",
+    description: "rotan, anyaman",
+    sort_order: 10,
+  });
+  assert.ok(customRow);
+  assert.equal(customRow.category, "seserahan");
+  assert.equal(customRow.key, "rotan");
+  assert.deepEqual(customRow.keywords, ["rotan", "anyaman"]);
+
+  const dynamicList = [customRow];
+  assert.equal(
+    buildFilteredCatalogHref("seserahan", "rotan", dynamicList),
+    "/produk?kategori=seserahan&filter=rotan"
+  );
+  // Deleted filter gracefully falls back to base category URL.
+  assert.equal(
+    buildFilteredCatalogHref("seserahan", "akrilik", dynamicList),
+    "/produk?kategori=seserahan"
+  );
+  assert.equal(
+    matchesCatalogFilter(
+      {
+        product_type: "seserahan",
+        name: "Hantaran Anyaman",
+        description: "Set keranjang rotan natural.",
+      },
+      "rotan",
+      dynamicList
+    ),
+    true
+  );
+});
+
+test("revenueSharing distributes evenly, preserves integer Rupiah sum, and handles inactive items", () => {
+  for (const count of [1, 2, 3, 5, 6, 7, 11]) {
+    const percents = distributeEvenPercents(count);
+    assert.equal(percents.length, count);
+    const total = Math.round(percents.reduce((sum, p) => sum + p, 0) * 100);
+    assert.equal(total, 10000);
+  }
+  assert.deepEqual(distributeEvenPercents(3), [33.34, 33.33, 33.33]);
+
+  const costs = [
+    { id: "c1", name: "Bahan", amountType: "percent" as const, percent: 10, fixedAmount: 0, note: "", isActive: true, sortOrder: 1 },
+    { id: "c2", name: "Transport", amountType: "percent" as const, percent: 5, fixedAmount: 0, note: "", isActive: true, sortOrder: 2 },
+    { id: "c3", name: "Hosting", amountType: "percent" as const, percent: 5, fixedAmount: 0, note: "", isActive: true, sortOrder: 3 },
+    { id: "c4", name: "Arsip", amountType: "percent" as const, percent: 10, fixedAmount: 0, note: "", isActive: false, sortOrder: 4 },
+  ];
+
+  const even7 = distributeEvenPercents(7);
+  const partners7 = even7.map((sharePercent, idx) => ({
+    id: `p${idx + 1}`,
+    name: `Partner ${idx + 1}`,
+    role: idx === 0 ? ("pengelola" as const) : ("investor" as const),
+    sharePercent,
+    performanceBonus: 0,
+    initialCapital: 0,
+    payoutMethod: idx === 0 ? "BCA" : "GoPay",
+    payoutAccountNumber: `0812000${idx}`,
+    payoutAccountName: `Partner ${idx + 1}`,
+    note: "",
+    isActive: true,
+    sortOrder: idx + 1,
+  }));
+  partners7.push({
+    id: "p-off",
+    name: "Partner Nonaktif",
+    role: "investor",
+    sharePercent: 25,
+    performanceBonus: 500_000,
+    initialCapital: 2_000_000,
+    payoutMethod: "",
+    payoutAccountNumber: "",
+    payoutAccountName: "",
+    note: "",
+    isActive: false,
+    sortOrder: 99,
+  });
+
+  const dist = buildRevenueDistribution(10_000_000, costs, partners7);
+  assert.equal(dist.totalOperationalPercent, 20);
+  assert.equal(dist.totalOperationalAmount, 2_000_000);
+  assert.equal(dist.netProfit, 8_000_000);
+  assert.equal(dist.inactiveCostCount, 1);
+  assert.equal(dist.inactivePartnerCount, 1);
+  assert.equal(dist.partnerBreakdown.length, 7);
+  assert.equal(dist.totalPartnerPercent, 100);
+  assert.equal(dist.totalDistributedAmount, 8_000_000);
+  assert.equal(dist.unallocatedAmount, 0);
+  assert.equal(
+    dist.partnerBreakdown.reduce((sum, p) => sum + p.amount, 0),
+    8_000_000
+  );
+
+  // Partial allocation leaves exact remaining balance in cash reserve.
+  const partial = buildRevenueDistribution(
+    10_000_000,
+    costs,
+    [
+      {
+        id: "a",
+        name: "A",
+        role: "pengelola",
+        sharePercent: 40,
+        performanceBonus: 0,
+        initialCapital: 0,
+        payoutMethod: "BCA",
+        payoutAccountNumber: "123",
+        payoutAccountName: "A",
+        note: "",
+        isActive: true,
+        sortOrder: 1,
+      },
+      {
+        id: "b",
+        name: "B",
+        role: "investor",
+        sharePercent: 30,
+        performanceBonus: 0,
+        initialCapital: 0,
+        payoutMethod: "",
+        payoutAccountNumber: "",
+        payoutAccountName: "",
+        note: "",
+        isActive: true,
+        sortOrder: 2,
+      },
+    ]
+  );
+  assert.equal(partial.netProfit, 8_000_000);
+  assert.equal(partial.totalPartnerPercent, 70);
+  assert.equal(partial.totalDistributedAmount, 5_600_000);
+  assert.equal(partial.unallocatedPercent, 30);
+  assert.equal(partial.unallocatedAmount, 2_400_000);
+
+  assert.equal(formatPercentId(20), "20%");
+  assert.equal(formatPercentId(14.29), "14,29%");
+  assert.equal(formatPercentId(12.5), "12,5%");
+  assert.equal(
+    formatPayoutDestination({
+      payoutMethod: "BCA",
+      payoutAccountNumber: "1234567890",
+      payoutAccountName: "Budi",
+    }),
+    "BCA · 1234567890 (a.n. Budi)"
+  );
+  assert.equal(
+    formatPayoutDestination({
+      payoutMethod: "",
+      payoutAccountNumber: "",
+      payoutAccountName: "",
+    }),
+    "Belum diisi"
+  );
+
+  // Over-100% percents scale proportionally so allocations never exceed total, and NaN is ignored.
+  const scaled = buildRevenueDistribution(
+    1_000_000,
+    [
+      { id: "c1", name: "A", amountType: "percent" as const, percent: 60, fixedAmount: 0, note: "", isActive: true, sortOrder: 1 },
+      { id: "c2", name: "B", amountType: "percent" as const, percent: 60, fixedAmount: 0, note: "", isActive: true, sortOrder: 2 },
+    ],
+    [
+      {
+        id: "p1",
+        name: "X",
+        role: "partner",
+        sharePercent: 60,
+        performanceBonus: 0,
+        initialCapital: 0,
+        payoutMethod: "",
+        payoutAccountNumber: "",
+        payoutAccountName: "",
+        note: "",
+        isActive: true,
+        sortOrder: 1,
+      },
+      {
+        id: "p2",
+        name: "Y",
+        role: "partner",
+        sharePercent: 60,
+        performanceBonus: 0,
+        initialCapital: 0,
+        payoutMethod: "",
+        payoutAccountNumber: "",
+        payoutAccountName: "",
+        note: "",
+        isActive: true,
+        sortOrder: 2,
+      },
+      {
+        id: "p3",
+        name: "Z",
+        role: "partner",
+        sharePercent: Number.NaN,
+        performanceBonus: 0,
+        initialCapital: 0,
+        payoutMethod: "",
+        payoutAccountNumber: "",
+        payoutAccountName: "",
+        note: "",
+        isActive: true,
+        sortOrder: 3,
+      },
+    ]
+  );
+  assert.equal(scaled.totalOperationalAmount, 1_000_000);
+  assert.equal(scaled.netProfit, 0);
+  assert.equal(Number.isNaN(scaled.totalPartnerPercent), false);
+
+  const oddTiny = buildRevenueDistribution(
+    3,
+    [],
+    distributeEvenPercents(2).map((sharePercent, idx) => ({
+      id: `o${idx}`,
+      name: `O${idx}`,
+      role: "partner" as const,
+      sharePercent,
+      performanceBonus: 0,
+      initialCapital: 0,
+      payoutMethod: "",
+      payoutAccountNumber: "",
+      payoutAccountName: "",
+      note: "",
+      isActive: true,
+      sortOrder: idx,
+    }))
+  );
+  assert.equal(
+    oddTiny.partnerBreakdown.reduce((s, p) => s + p.amount, 0),
+    3
+  );
+
+  // Cross-category duplicate filter key resolves within its requested category.
+  const crossCategoryFilters = [
+    {
+      category: "undangan_digital" as const,
+      key: "minimalis",
+      label: "Minimalis Cotton",
+      keywords: ["minimalis"],
+    },
+    {
+      category: "seserahan" as const,
+      key: "minimalis",
+      label: "Seserahan Minimalis",
+      keywords: ["minimalis"],
+    },
+  ];
+  assert.equal(
+    resolveCatalogFilter("seserahan", "minimalis", crossCategoryFilters)?.label,
+    "Seserahan Minimalis"
+  );
+  assert.equal(
+    resolveCatalogFilter("undangan_digital", "minimalis", crossCategoryFilters)?.label,
+    "Minimalis Cotton"
+  );
+
+  // Mixed percent + fixed operational costs, deficit protection, and bidirectional % <-> Rp helpers.
+  const mixed = buildRevenueDistribution(
+    10_000_000,
+    [
+      { id: "m1", name: "Bahan %", amountType: "percent", percent: 15, fixedAmount: 0, note: "", isActive: true, sortOrder: 1 },
+      { id: "m2", name: "Sewa Gudang", amountType: "fixed", percent: 0, fixedAmount: 500_000, note: "", isActive: true, sortOrder: 2 },
+    ],
+    partners7.filter((p) => p.isActive)
+  );
+  assert.equal(mixed.totalPercentCostPercent, 15);
+  assert.equal(mixed.totalFixedCostAmount, 500_000);
+  assert.equal(mixed.totalOperationalAmount, 2_000_000);
+  assert.equal(mixed.effectiveOperationalPercent, 20);
+  assert.equal(mixed.netProfit, 8_000_000);
+  assert.equal(mixed.deficitAmount, 0);
+  assert.equal(mixed.partnerBreakdown.reduce((s, p) => s + p.amount, 0), 8_000_000);
+
+  const deficit = buildRevenueDistribution(
+    200_000,
+    [{ id: "f1", name: "Operasional Tetap", amountType: "fixed", percent: 0, fixedAmount: 500_000, note: "", isActive: true, sortOrder: 1 }],
+    partners7.filter((p) => p.isActive)
+  );
+  assert.equal(deficit.netProfit, 0);
+  assert.equal(deficit.deficitAmount, 300_000);
+  assert.equal(deficit.totalDistributedAmount, 0);
+
+  const zeroGross = buildRevenueDistribution(
+    0,
+    [{ id: "f1", name: "Operasional Tetap", amountType: "fixed", percent: 0, fixedAmount: 350_000, note: "", isActive: true, sortOrder: 1 }],
+    partners7.filter((p) => p.isActive)
+  );
+  assert.equal(zeroGross.effectiveOperationalPercent, 0);
+  assert.equal(zeroGross.deficitAmount, 350_000);
+  assert.equal(zeroGross.netProfit, 0);
+
+  assert.equal(percentToAmount(25, 8_000_000), 2_000_000);
+  assert.equal(amountToPercent(2_000_000, 8_000_000), 25);
+  assert.equal(amountToPercent(500_000, 0), 0);
+  assert.equal(amountToPercent(9_900_000, 10_000_000, 95), 95);
+});
+
+test("Skema A separates performance bonus from share percent and formats thousands", () => {
+  assert.equal(formatRibuanInput(""), "");
+  assert.equal(formatRibuanInput("0"), "0");
+  assert.equal(formatRibuanInput("000"), "0");
+  assert.equal(formatRibuanInput("0500"), "500");
+  assert.equal(formatRibuanInput("500"), "500");
+  assert.equal(formatRibuanInput("1000"), "1.000");
+  assert.equal(formatRibuanInput("500000"), "500.000");
+  assert.equal(formatRibuanInput("1500000"), "1.500.000");
+  assert.equal(formatRibuanInput("Rp 2.750.000"), "2.750.000");
+  assert.equal(formatRibuanInput(0), "0");
+  assert.equal(formatRibuanInput(1_500_000), "1.500.000");
+
+  assert.equal(parseRibuanInput(""), null);
+  assert.equal(parseRibuanInput("0"), 0);
+  assert.equal(parseRibuanInput("1.500.000"), 1_500_000);
+  assert.equal(parseRibuanInput("Rp 2.750.000"), 2_750_000);
+
+  const costs = [
+    { id: "c1", name: "Operasional", amountType: "percent" as const, percent: 20, fixedAmount: 0, note: "", isActive: true, sortOrder: 1 },
+  ];
+
+  // Mixed Skema A: investor (% only), active manager (% + bonus), worker (bonus only), inactive (ignored).
+  const mixed = buildRevenueDistribution(10_000_000, costs, [
+    {
+      id: "inv",
+      name: "Investor",
+      role: "investor",
+      sharePercent: 50,
+      performanceBonus: 0,
+      initialCapital: 10_000_000,
+      payoutMethod: "BCA",
+      payoutAccountNumber: "111",
+      payoutAccountName: "Investor",
+      note: "",
+      isActive: true,
+      sortOrder: 1,
+    },
+    {
+      id: "mgr",
+      name: "Pengelola",
+      role: "pengelola",
+      sharePercent: 50,
+      performanceBonus: 1_500_000,
+      initialCapital: 5_000_000,
+      payoutMethod: "BRI",
+      payoutAccountNumber: "222",
+      payoutAccountName: "Pengelola",
+      note: "",
+      isActive: true,
+      sortOrder: 2,
+    },
+    {
+      id: "wrk",
+      name: "Tim Hias",
+      role: "partner",
+      sharePercent: 0,
+      performanceBonus: 500_000,
+      initialCapital: 0,
+      payoutMethod: "GoPay",
+      payoutAccountNumber: "0812",
+      payoutAccountName: "Tim Hias",
+      note: "",
+      isActive: true,
+      sortOrder: 3,
+    },
+    {
+      id: "off",
+      name: "Nonaktif",
+      role: "partner",
+      sharePercent: 10,
+      performanceBonus: 999_000,
+      initialCapital: 7_000_000,
+      payoutMethod: "",
+      payoutAccountNumber: "",
+      payoutAccountName: "",
+      note: "",
+      isActive: false,
+      sortOrder: 4,
+    },
+  ]);
+
+  assert.equal(mixed.netProfit, 8_000_000);
+  assert.equal(mixed.totalInitialCapital, 15_000_000);
+  assert.equal(mixed.totalPerformanceBonus, 2_000_000);
+  assert.equal(mixed.distributableProfit, 6_000_000);
+  assert.equal(mixed.performanceDeficitAmount, 0);
+  assert.equal(mixed.partnerBreakdown.find((p) => p.id === "inv")?.capitalRatioPercent, 66.67);
+  assert.equal(mixed.partnerBreakdown.find((p) => p.id === "mgr")?.capitalRatioPercent, 33.33);
+  assert.equal(mixed.partnerBreakdown.find((p) => p.id === "inv")?.shareAmount, 3_000_000);
+  assert.equal(mixed.partnerBreakdown.find((p) => p.id === "inv")?.amount, 3_000_000);
+  assert.equal(mixed.partnerBreakdown.find((p) => p.id === "mgr")?.shareAmount, 3_000_000);
+  assert.equal(mixed.partnerBreakdown.find((p) => p.id === "mgr")?.amount, 4_500_000);
+  assert.equal(mixed.partnerBreakdown.find((p) => p.id === "wrk")?.shareAmount, 0);
+  assert.equal(mixed.partnerBreakdown.find((p) => p.id === "wrk")?.amount, 500_000);
+  assert.equal(mixed.totalDistributedAmount, 8_000_000);
+  assert.equal(mixed.unallocatedAmount, 0);
+
+  // Partial percent allocation (< 100%) with bonus keeps exact Rp0 drift.
+  const partialBonus = buildRevenueDistribution(10_000_000, costs, [
+    {
+      id: "p1",
+      name: "Pengelola",
+      role: "pengelola",
+      sharePercent: 60,
+      performanceBonus: 1_000_000,
+      initialCapital: 0,
+      payoutMethod: "",
+      payoutAccountNumber: "",
+      payoutAccountName: "",
+      note: "",
+      isActive: true,
+      sortOrder: 1,
+    },
+  ]);
+  assert.equal(partialBonus.distributableProfit, 7_000_000);
+  assert.equal(partialBonus.totalShareDistributedAmount, 4_200_000);
+  assert.equal(partialBonus.unallocatedAmount, 2_800_000);
+  assert.equal(partialBonus.totalDistributedAmount + partialBonus.unallocatedAmount, partialBonus.netProfit);
+
+  // Deficit when total bonus gaji exceeds net profit.
+  const bonusDeficit = buildRevenueDistribution(1_000_000, costs, [
+    {
+      id: "p1",
+      name: "Tim A",
+      role: "pengelola",
+      sharePercent: 100,
+      performanceBonus: 1_200_000,
+      initialCapital: 0,
+      payoutMethod: "",
+      payoutAccountNumber: "",
+      payoutAccountName: "",
+      note: "",
+      isActive: true,
+      sortOrder: 1,
+    },
+  ]);
+  assert.equal(bonusDeficit.netProfit, 800_000);
+  assert.equal(bonusDeficit.distributableProfit, 0);
+  assert.equal(bonusDeficit.performanceDeficitAmount, 400_000);
+  assert.equal(bonusDeficit.partnerBreakdown[0]?.shareAmount, 0);
+  assert.equal(bonusDeficit.partnerBreakdown[0]?.amount, 1_200_000);
+  assert.equal(bonusDeficit.unallocatedAmount, 0);
+});
+
+test("distributePercentsByCapital, selectEvenShareTargetIds, and cumulative ROI payouts", () => {
+  assert.deepEqual(distributePercentsByCapital([10_000_000, 6_000_000, 4_000_000]), [50, 30, 20]);
+  assert.deepEqual(distributePercentsByCapital([5_000_000, 5_000_000, 5_000_000]), [33.34, 33.33, 33.33]);
+  assert.deepEqual(distributePercentsByCapital([10_000_000, 0, 10_000_000]), [50, 0, 50]);
+  assert.deepEqual(distributePercentsByCapital([0, 0]), [0, 0]);
+
+  assert.deepEqual(
+    selectEvenShareTargetIds([
+      { id: "inv1", isActive: true, sharePercent: 50, initialCapital: 10_000_000, performanceBonus: 0 },
+      { id: "inv2", isActive: true, sharePercent: 50, initialCapital: 0, performanceBonus: 0 },
+      { id: "staff", isActive: true, sharePercent: 0, initialCapital: 0, performanceBonus: 500_000 },
+      { id: "off", isActive: false, sharePercent: 20, initialCapital: 5_000_000, performanceBonus: 0 },
+    ]),
+    ["inv1", "inv2"]
+  );
+  // Fallback to all active if everyone is bonus-only.
+  assert.deepEqual(
+    selectEvenShareTargetIds([
+      { id: "s1", isActive: true, sharePercent: 0, initialCapital: 0, performanceBonus: 500_000 },
+      { id: "s2", isActive: true, sharePercent: 0, initialCapital: 0, performanceBonus: 300_000 },
+    ]),
+    ["s1", "s2"]
+  );
+
+  const cumulative = computePartnerCumulativePayouts([
+    {
+      id: "b1",
+      periodKey: "bulan",
+      periodLabel: "Januari 2027",
+      startDate: "",
+      endDate: "",
+      grossRevenue: 10_000_000,
+      operationalAmount: 2_000_000,
+      netProfit: 8_000_000,
+      totalBonus: 0,
+      distributableProfit: 8_000_000,
+      totalDistributed: 8_000_000,
+      unallocatedAmount: 0,
+      note: "",
+      createdAt: "2027-01-31T00:00:00Z",
+      items: [
+        {
+          id: "i1",
+          batchId: "b1",
+          partnerId: "inv1",
+          partnerName: "A",
+          partnerRole: "investor",
+          initialCapital: 10_000_000,
+          capitalRatioPercent: 50,
+          bonusAmount: 0,
+          sharePercent: 50,
+          shareAmount: 4_000_000,
+          totalAmount: 4_000_000,
+          payoutDestination: "BCA",
+          transferStatus: "paid",
+          paidAt: "2027-02-01T00:00:00Z",
+        },
+        {
+          id: "i2",
+          batchId: "b1",
+          partnerId: "inv1",
+          partnerName: "A",
+          partnerRole: "investor",
+          initialCapital: 10_000_000,
+          capitalRatioPercent: 50,
+          bonusAmount: 0,
+          sharePercent: 50,
+          shareAmount: 2_000_000,
+          totalAmount: 2_000_000,
+          payoutDestination: "BCA",
+          transferStatus: "pending",
+          paidAt: null,
+        },
+      ],
+    },
+  ]);
+  assert.deepEqual(cumulative, { inv1: 4_000_000 });
 });

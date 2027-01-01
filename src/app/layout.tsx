@@ -35,7 +35,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="id" className={`${cormorant.variable} ${dmSans.variable}`}>
+    <html lang="id" data-scroll-behavior="smooth" className={`${cormorant.variable} ${dmSans.variable}`}>
       <body className="min-h-screen bg-ivory text-charcoal antialiased">
         <a
           href="#main-content"

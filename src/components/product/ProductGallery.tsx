@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import Image from "next/image";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { MAX_PRODUCT_IMAGES } from "@/lib/domain/orders";
+import { isUnoptimizedImageUrl, MAX_PRODUCT_IMAGES } from "@/lib/domain/orders";
 import type { ProductImage, ProductType } from "@/types/database";
 import { InvitationPreviewCard } from "@/components/catalog/InvitationPreviewCard";
 
@@ -40,11 +40,11 @@ export function ProductGallery({
 
   if (useInvitationMockup) {
     return (
-      <div className="overflow-hidden rounded-[10px] border border-border bg-surface-subtle">
-        <div className="aspect-[4/5] w-full max-h-[560px]">
+      <div className="mx-auto flex h-full w-full max-w-[440px] flex-col overflow-hidden rounded-[10px] border border-border bg-surface-subtle lg:max-w-none">
+        <div className="aspect-[4/5] max-h-[480px] w-full lg:aspect-auto lg:max-h-none lg:min-h-[420px] lg:flex-1">
           <InvitationPreviewCard slug={productSlug} title={productName} />
         </div>
-        <p className="border-t border-border bg-paper px-4 py-3 text-xs text-muted">
+        <p className="shrink-0 border-t border-border bg-paper px-4 py-3 text-xs text-muted">
           Nama, tanggal, dan lokasi acara disesuaikan setelah pesanan dikonfirmasi.
         </p>
       </div>
@@ -90,7 +90,7 @@ export function ProductGallery({
   }
 
   return (
-    <div className="space-y-3">
+    <div className="mx-auto flex h-full w-full max-w-[440px] flex-col gap-3 lg:max-w-none">
       <div
         tabIndex={count > 1 ? 0 : undefined}
         onKeyDown={(e) => {
@@ -106,7 +106,7 @@ export function ProductGallery({
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
         aria-label={`Galeri foto ${productName}`}
-        className="relative aspect-[4/5] w-full overflow-hidden rounded-[10px] border border-border bg-surface-subtle focus-visible:outline-2 focus-visible:outline-deep-sage"
+        className="relative aspect-[4/5] max-h-[500px] w-full overflow-hidden rounded-[10px] border border-border bg-surface-subtle focus-visible:outline-2 focus-visible:outline-deep-sage lg:aspect-auto lg:max-h-none lg:min-h-[440px] lg:flex-1"
       >
         <div
           className="flex h-full w-full transition-transform duration-300 ease-[var(--ease-atelier)] motion-reduce:transition-none"
@@ -119,8 +119,9 @@ export function ProductGallery({
                 alt={slide.alt_text || `${productName} - Foto ${index + 1}`}
                 fill
                 priority={index === 0}
-                unoptimized={slide.image_url.startsWith("http")}
-                sizes="(max-width: 1023px) 100vw, 55vw"
+                fetchPriority={index === 0 ? "high" : undefined}
+                unoptimized={isUnoptimizedImageUrl(slide.image_url)}
+                sizes="(max-width: 1023px) 100vw, 440px"
                 className="object-cover"
               />
             </div>
@@ -133,7 +134,7 @@ export function ProductGallery({
               type="button"
               onClick={prev}
               aria-label="Foto sebelumnya"
-              className="absolute top-1/2 left-3 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-paper/90 text-charcoal shadow-sm transition-colors hover:bg-paper"
+              className="absolute top-1/2 left-3 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-button-secondary-border bg-paper/95 text-charcoal shadow-sm transition-colors hover:bg-button-secondary"
             >
               <ChevronLeft className="h-5 w-5" aria-hidden="true" />
             </button>
@@ -141,7 +142,7 @@ export function ProductGallery({
               type="button"
               onClick={next}
               aria-label="Foto berikutnya"
-              className="absolute top-1/2 right-3 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-paper/90 text-charcoal shadow-sm transition-colors hover:bg-paper"
+              className="absolute top-1/2 right-3 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-button-secondary-border bg-paper/95 text-charcoal shadow-sm transition-colors hover:bg-button-secondary"
             >
               <ChevronRight className="h-5 w-5" aria-hidden="true" />
             </button>
@@ -153,7 +154,7 @@ export function ProductGallery({
       </div>
 
       {count > 1 ? (
-        <div className="flex flex-wrap gap-2.5">
+        <div className="flex shrink-0 flex-wrap gap-2.5">
           {slides.map((slide, index) => {
             const isActive = index === active;
             return (
@@ -171,7 +172,7 @@ export function ProductGallery({
                   src={slide.image_url}
                   alt=""
                   fill
-                  unoptimized={slide.image_url.startsWith("http")}
+                  unoptimized={isUnoptimizedImageUrl(slide.image_url)}
                   sizes="64px"
                   className="object-cover"
                 />

@@ -14,10 +14,11 @@ import {
 interface CatalogControlsProps {
   basePath: string;
   categoryParam?: string;
+  filterParam?: string;
   initialQuery?: string;
   initialSort?: string;
-  totalCount?: number;
   suggestions?: CatalogSuggestion[];
+  className?: string;
 }
 
 function HighlightedText({ text, query }: { text: string; query: string }) {
@@ -43,9 +44,11 @@ function HighlightedText({ text, query }: { text: string; query: string }) {
 export function CatalogControls({
   basePath,
   categoryParam,
+  filterParam,
   initialQuery = "",
   initialSort,
   suggestions = [],
+  className = "",
 }: CatalogControlsProps) {
   const router = useRouter();
   const [query, setQuery] = useState(initialQuery);
@@ -72,6 +75,7 @@ export function CatalogControls({
   function buildUrl(nextQuery: string) {
     const params = new URLSearchParams();
     if (categoryParam) params.set("kategori", categoryParam);
+    if (filterParam) params.set("filter", filterParam);
     if (initialSort && initialSort !== "newest") params.set("sort", initialSort);
     if (nextQuery.trim()) params.set("q", nextQuery.trim());
     const qs = params.toString();
@@ -100,7 +104,7 @@ export function CatalogControls({
     }, 250);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, basePath, categoryParam]);
+  }, [query, basePath, categoryParam, filterParam, initialSort]);
 
   useEffect(() => {
     function handleOutside(event: MouseEvent) {
@@ -134,10 +138,10 @@ export function CatalogControls({
         setActiveIndex(-1);
         navigate(query, false);
       }}
-      className="flex flex-col gap-2 rounded-[14px] border border-border bg-paper p-4 sm:flex-row sm:items-end"
+      className={`flex min-w-0 flex-1 items-center gap-2 ${className}`}
     >
       <div ref={wrapperRef} className="relative min-w-0 flex-1">
-        <label htmlFor="catalog-search" className="mb-1.5 block text-sm font-medium text-charcoal">
+        <label htmlFor="catalog-search" className="sr-only">
           Cari produk
         </label>
         <div className="relative">
@@ -147,12 +151,12 @@ export function CatalogControls({
           />
           <input
             id="catalog-search"
-            type="text"
+            type="search"
             role="combobox"
             autoComplete="off"
             aria-autocomplete="list"
             aria-expanded={showDropdown}
-            aria-controls="catalog-suggest-listbox"
+            aria-controls={showDropdown ? "catalog-suggest-listbox" : undefined}
             aria-activedescendant={activeOptionId}
             value={query}
             onFocus={() => setOpen(true)}
@@ -175,7 +179,7 @@ export function CatalogControls({
               }
             }}
             placeholder="Ketik nama paket atau tema..."
-            className="form-field pr-11 pl-11"
+            className={`form-field pl-11 ${query ? "pr-11" : "pr-3"}`}
           />
           {query ? (
             <button
@@ -195,76 +199,76 @@ export function CatalogControls({
         </div>
 
         {showDropdown ? (
-          <div
-            id="catalog-suggest-listbox"
-            role="listbox"
-            aria-label="Saran produk"
-            className="absolute right-0 left-0 z-40 mt-1.5 overflow-hidden rounded-[12px] border border-border bg-paper shadow-[0_14px_36px_rgba(48,54,40,0.12)]"
-          >
+          <div className="absolute right-0 left-0 z-40 mt-1.5 overflow-hidden rounded-[12px] border border-border bg-paper shadow-[0_14px_36px_rgba(48,54,40,0.12)]">
             {matches.length === 0 ? (
               <p className="px-4 py-3 text-sm text-muted">
                 Tidak ada saran untuk &ldquo;{query.trim()}&rdquo;.
               </p>
             ) : (
-              <ul className="divide-y divide-border/70">
-                {matches.map((item, idx) => {
-                  const isActive = idx === activeIndex;
-                  return (
-                    <li
-                      key={item.id}
-                      id={`catalog-suggest-option-${item.id}`}
-                      role="option"
-                      aria-selected={isActive}
-                    >
-                      <Link
-                        href={`/produk/${item.slug}`}
-                        onClick={() => {
-                          setOpen(false);
-                          setActiveIndex(-1);
-                        }}
-                        className={`flex items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors ${
-                          isActive ? "bg-ivory" : "hover:bg-ivory/70"
-                        }`}
+              <>
+                <ul
+                  id="catalog-suggest-listbox"
+                  role="listbox"
+                  aria-label="Saran produk"
+                  className="divide-y divide-border/70"
+                >
+                  {matches.map((item, idx) => {
+                    const isActive = idx === activeIndex;
+                    return (
+                      <li
+                        key={item.id}
+                        id={`catalog-suggest-option-${item.id}`}
+                        role="option"
+                        aria-selected={isActive}
                       >
-                        <div className="min-w-0">
-                          <p className="truncate text-sm text-charcoal">
-                            <HighlightedText text={item.name} query={query} />
-                          </p>
-                          <p className="mt-0.5 truncate text-xs text-muted">
-                            <HighlightedText text={item.shortDescription} query={query} />
-                          </p>
-                        </div>
-                        <div className="shrink-0 text-right">
-                          <span className="block text-[10px] font-semibold tracking-[0.08em] text-clay uppercase">
-                            {item.productType === "undangan_digital" ? "Undangan" : "Sewa"}
-                          </span>
-                          <span className="text-xs font-semibold text-deep-sage">
-                            {formatRupiah(item.basePrice)}
-                          </span>
-                        </div>
-                      </Link>
-                    </li>
-                  );
-                })}
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setOpen(false);
-                      setActiveIndex(-1);
-                      navigate(query, false);
-                    }}
-                    className="flex min-h-[42px] w-full items-center justify-center bg-ivory px-4 text-xs font-medium text-deep-sage hover:bg-linen"
-                  >
-                    Tampilkan semua hasil untuk &ldquo;{query.trim()}&rdquo;
-                  </button>
-                </li>
-              </ul>
+                        <Link
+                          href={`/produk/${item.slug}`}
+                          onClick={() => {
+                            setOpen(false);
+                            setActiveIndex(-1);
+                          }}
+                          className={`flex items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors ${
+                            isActive ? "bg-ivory" : "hover:bg-ivory/70"
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate text-sm text-charcoal">
+                              <HighlightedText text={item.name} query={query} />
+                            </p>
+                            <p className="mt-0.5 truncate text-xs text-muted">
+                              <HighlightedText text={item.shortDescription} query={query} />
+                            </p>
+                          </div>
+                          <div className="shrink-0 text-right">
+                            <span className="block text-[10px] font-semibold tracking-[0.08em] text-clay uppercase">
+                              {item.productType === "undangan_digital" ? "Undangan" : "Sewa"}
+                            </span>
+                            <span className="text-xs font-semibold text-deep-sage">
+                              {formatRupiah(item.basePrice)}
+                            </span>
+                          </div>
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpen(false);
+                    setActiveIndex(-1);
+                    navigate(query, false);
+                  }}
+                  className="flex min-h-[44px] w-full items-center justify-center border-t border-border/70 bg-ivory px-4 text-xs font-medium text-deep-sage hover:bg-linen"
+                >
+                  Tampilkan semua hasil untuk &ldquo;{query.trim()}&rdquo;
+                </button>
+              </>
             )}
           </div>
         ) : null}
       </div>
-      <button type="submit" disabled={isPending} className="button-primary shrink-0">
+      <button type="submit" disabled={isPending} className="button-primary shrink-0 px-4 sm:px-6">
         {isPending ? "Mencari..." : "Cari"}
       </button>
     </form>

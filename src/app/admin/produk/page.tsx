@@ -3,13 +3,24 @@ import Image from "next/image";
 import Link from "next/link";
 import { ExternalLink } from "lucide-react";
 import { requireAdmin } from "@/lib/auth/guards";
+import { getAdminCatalogFilters } from "@/lib/data/filters";
 import { createClient } from "@/lib/supabase/server";
+import {
+  getCatalogFiltersForCategory,
+  getMatchingCatalogFilters,
+  matchesCatalogFilter,
+  parseProductDescription,
+  resolveCatalogFilter,
+  type CatalogFilterOption,
+} from "@/lib/domain/catalogFilters";
 import {
   formatRupiah,
   getInvitationPreviewHref,
   isUnoptimizedImageUrl,
 } from "@/lib/domain/orders";
 import { InvitationPreviewCard } from "@/components/catalog/InvitationPreviewCard";
+import { AdminFilterControls } from "@/components/admin/AdminFilterControls";
+import { CatalogFilterManager } from "@/components/admin/CatalogFilterManager";
 import { ProductDeleteButton } from "@/components/admin/ProductDeleteButton";
 import { ProductFeaturedToggle } from "@/components/admin/ProductFeaturedToggle";
 import { ProductStatusToggle } from "@/components/admin/ProductStatusToggle";
@@ -24,6 +35,7 @@ export const dynamic = "force-dynamic";
 
 function AdminProductCard({
   product,
+  catalogFilters,
   priority = false,
 }: {
   product: Pick<
@@ -32,6 +44,7 @@ function AdminProductCard({
     | "name"
     | "slug"
     | "short_description"
+    | "description"
     | "base_price"
     | "cover_image"
     | "product_type"
@@ -41,6 +54,7 @@ function AdminProductCard({
     | "variants"
     | "images"
   >;
+  catalogFilters: readonly CatalogFilterOption[];
   priority?: boolean;
 }) {
   const isInvitation = product.product_type === "undangan_digital";
@@ -56,6 +70,7 @@ function AdminProductCard({
   const useInvitationMockup =
     isInvitation &&
     (!product.cover_image || product.cover_image === "/images/cat-undangan.jpg");
+  const matchedFilters = getMatchingCatalogFilters(product, catalogFilters);
 
   return (
     <article className="flex flex-col overflow-hidden rounded-[10px] border border-border bg-paper">
@@ -94,10 +109,20 @@ function AdminProductCard({
       </div>
 
       <div className="flex flex-1 flex-col p-4">
-        <p className="text-xs font-medium text-deep-sage">
-          {variantCount} varian · {imageCount} foto
-        </p>
-        <h3 className="editorial-heading mt-1 line-clamp-2 text-2xl">{product.name}</h3>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {matchedFilters.map((opt) => (
+            <span
+              key={opt.key}
+              className="rounded-full border border-border bg-ivory px-2 py-0.5 text-[10px] font-medium text-deep-sage"
+            >
+              {opt.label}
+            </span>
+          ))}
+          <span className="text-[11px] font-medium text-muted">
+            {variantCount} varian · {imageCount} foto
+          </span>
+        </div>
+        <h3 className="editorial-heading mt-1.5 line-clamp-2 text-2xl">{product.name}</h3>
         <p className="mt-1 line-clamp-2 text-xs text-muted">{product.short_description}</p>
         <p className="mt-3 text-base font-semibold text-charcoal">
           {formatRupiah(Number(product.base_price))}
@@ -113,7 +138,7 @@ function AdminProductCard({
           <Link
             href={`/produk/${product.slug}`}
             target="_blank"
-            className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-border-strong bg-paper px-3 text-xs font-medium text-charcoal hover:bg-surface-subtle"
+            className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-button-secondary-border bg-button-secondary px-3 text-xs font-medium text-button-secondary-ink transition-colors hover:border-button-secondary-border-hover hover:bg-button-secondary-hover"
           >
             <span>Lihat</span>
             <ExternalLink className="h-3 w-3" aria-hidden="true" />
@@ -124,7 +149,7 @@ function AdminProductCard({
                 href={previewLink.href}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-border bg-ivory px-3 text-xs font-medium text-deep-sage hover:underline"
+                className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-button-secondary-border bg-button-secondary px-3 text-xs font-medium text-button-secondary-ink transition-colors hover:border-button-secondary-border-hover hover:bg-button-secondary-hover"
               >
                 <span>Tautan</span>
                 <ExternalLink className="h-3 w-3" aria-hidden="true" />
@@ -133,7 +158,7 @@ function AdminProductCard({
               <Link
                 href={previewLink.href}
                 target="_blank"
-                className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-border bg-ivory px-3 text-xs font-medium text-deep-sage hover:underline"
+                className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-button-secondary-border bg-button-secondary px-3 text-xs font-medium text-button-secondary-ink transition-colors hover:border-button-secondary-border-hover hover:bg-button-secondary-hover"
               >
                 <span>Tautan</span>
                 <ExternalLink className="h-3 w-3" aria-hidden="true" />
@@ -159,7 +184,13 @@ function AdminProductCard({
 export default async function AdminProductsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tipe?: string; status?: string; q?: string; saved?: string }>;
+  searchParams: Promise<{
+    tipe?: string;
+    filter?: string;
+    status?: string;
+    q?: string;
+    saved?: string;
+  }>;
 }) {
   await requireAdmin("/admin/produk");
   const params = await searchParams;
@@ -168,24 +199,42 @@ export default async function AdminProductsPage({
   const statusFilter =
     params.status === "aktif" || params.status === "nonaktif" ? params.status : "";
   const q = params.q?.trim().toLowerCase() || "";
-
+  const filterScope =
+    activeFilter === "undangan_digital"
+      ? "undangan_digital"
+      : activeFilter === "seserahan"
+        ? "seserahan"
+        : "semua";
   const supabase = await createClient();
-  const { data: products } = await supabase
-    .from("products")
-    .select(
-      "id, name, slug, short_description, base_price, cover_image, product_type, preview_url, is_active, is_featured, created_at, variants:product_variants(id), images:product_images(id)"
-    )
-    .order("created_at", { ascending: false });
+  const [{ data: products, error: productsError }, catalogFilters] = await Promise.all([
+    supabase
+      .from("products")
+      .select(
+        "id, name, slug, short_description, description, base_price, cover_image, product_type, preview_url, is_active, is_featured, created_at, variants:product_variants(id), images:product_images(id)"
+      )
+      .order("created_at", { ascending: false }),
+    getAdminCatalogFilters(),
+  ]);
+
+  const filterOptions = getCatalogFiltersForCategory(filterScope, catalogFilters);
+  const dedupedFilterOptions =
+    filterScope === "semua"
+      ? Array.from(new Map(filterOptions.map((opt) => [opt.key, opt])).values())
+      : filterOptions;
+  const subFilter = resolveCatalogFilter(filterScope, params.filter, catalogFilters);
 
   const rawAll = (products ?? []) as ProductWithRelations[];
   const all = rawAll.filter((p) => {
     if (statusFilter === "aktif" && !p.is_active) return false;
     if (statusFilter === "nonaktif" && p.is_active) return false;
+    if (subFilter && !matchesCatalogFilter(p, subFilter.key, catalogFilters)) return false;
     if (q) {
+      const cleanDesc = parseProductDescription(p.description).cleanDescription;
       return (
         p.name.toLowerCase().includes(q) ||
         p.slug.toLowerCase().includes(q) ||
-        (p.short_description || "").toLowerCase().includes(q)
+        (p.short_description || "").toLowerCase().includes(q) ||
+        cleanDesc.toLowerCase().includes(q)
       );
     }
     return true;
@@ -197,6 +246,17 @@ export default async function AdminProductsPage({
   function buildTabHref(tipe: string) {
     const p = new URLSearchParams();
     if (tipe !== "semua") p.set("tipe", tipe);
+    if (subFilter) {
+      const nextScope =
+        tipe === "undangan_digital"
+          ? "undangan_digital"
+          : tipe === "seserahan"
+            ? "seserahan"
+            : "semua";
+      if (resolveCatalogFilter(nextScope, subFilter.key, catalogFilters)) {
+        p.set("filter", subFilter.key);
+      }
+    }
     if (statusFilter) p.set("status", statusFilter);
     if (params.q?.trim()) p.set("q", params.q.trim());
     const qs = p.toString();
@@ -228,16 +288,24 @@ export default async function AdminProductsPage({
     <div className="space-y-6">
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <h1 className="editorial-heading text-3xl sm:text-4xl">Produk</h1>
-        <Link
-          href={
-            activeFilter === "semua"
-              ? "/admin/produk/baru"
-              : `/admin/produk/baru?tipe=${activeFilter}`
-          }
-          className="button-primary shrink-0 text-sm"
-        >
-          + Tambah Produk
-        </Link>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <CatalogFilterManager
+            filters={catalogFilters}
+            defaultCategory={
+              activeFilter === "undangan_digital" ? "undangan_digital" : "seserahan"
+            }
+          />
+          <Link
+            href={
+              activeFilter === "semua"
+                ? "/admin/produk/baru"
+                : `/admin/produk/baru?tipe=${activeFilter}`
+            }
+            className="button-primary shrink-0 text-sm"
+          >
+            + Tambah Produk
+          </Link>
+        </div>
       </header>
 
       {savedBanner ? (
@@ -271,46 +339,79 @@ export default async function AdminProductsPage({
         </nav>
       </div>
 
-      <form
-        method="get"
-        action="/admin/produk"
-        className="grid grid-cols-1 gap-3 rounded-[10px] border border-border bg-paper p-4 sm:grid-cols-[1.5fr_0.8fr_auto] sm:items-end"
-      >
-        {activeFilter !== "semua" ? (
-          <input type="hidden" name="tipe" value={activeFilter} />
+      <div className="space-y-2.5">
+        <AdminFilterControls
+          action="/admin/produk"
+          hiddenFields={
+            activeFilter !== "semua" ? [{ name: "tipe", value: activeFilter }] : []
+          }
+          searchLabel="Cari nama atau slug produk"
+          searchPlaceholder="Cari nama paket atau tema..."
+          searchValue={params.q || ""}
+          popoverLabel="Filter produk"
+          activeCount={(subFilter ? 1 : 0) + (statusFilter ? 1 : 0)}
+          resetHref={
+            activeFilter !== "semua" ? `/admin/produk?tipe=${activeFilter}` : "/admin/produk"
+          }
+          fields={[
+            {
+              name: "filter",
+              label: "Filter bahan / tema",
+              type: "select",
+              defaultValue: subFilter?.key || "",
+              options: [
+                { value: "", label: "Semua bahan / tema" },
+                ...dedupedFilterOptions.map((opt) => ({ value: opt.key, label: opt.label })),
+              ],
+            },
+            {
+              name: "status",
+              label: "Status tampil",
+              type: "select",
+              defaultValue: statusFilter,
+              options: [
+                { value: "", label: "Semua status" },
+                { value: "aktif", label: "Aktif" },
+                { value: "nonaktif", label: "Nonaktif" },
+              ],
+            },
+          ]}
+        />
+
+        {subFilter || statusFilter ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-border bg-ivory px-4 py-2 text-xs">
+            <p className="text-charcoal">
+              Filter aktif:
+              {subFilter ? (
+                <strong className="ml-1 text-deep-sage">{subFilter.label}</strong>
+              ) : null}
+              {statusFilter ? (
+                <strong className="ml-1 text-deep-sage">
+                  {subFilter ? "· " : ""}
+                  {statusFilter === "aktif" ? "Aktif" : "Nonaktif"}
+                </strong>
+              ) : null}
+            </p>
+            <Link
+              href={
+                activeFilter !== "semua" ? `/admin/produk?tipe=${activeFilter}` : "/admin/produk"
+              }
+              className="font-medium text-muted underline underline-offset-4 hover:text-charcoal"
+            >
+              Hapus filter
+            </Link>
+          </div>
         ) : null}
-        <div>
-          <label htmlFor="admin-prod-q" className="mb-1 block text-xs font-medium text-charcoal">
-            Cari nama atau slug produk
-          </label>
-          <input
-            id="admin-prod-q"
-            name="q"
-            type="text"
-            defaultValue={params.q || ""}
-            placeholder="Ketik nama paket atau tema..."
-            className="form-field"
-          />
+      </div>
+
+      {productsError ? (
+        <div
+          role="alert"
+          className="rounded-xl border border-danger bg-danger-bg px-4 py-3 text-sm text-danger-ink"
+        >
+          Gagal memuat daftar produk dari database. Silakan muat ulang halaman.
         </div>
-        <div>
-          <label htmlFor="admin-prod-status" className="mb-1 block text-xs font-medium text-charcoal">
-            Status tampil
-          </label>
-          <select
-            id="admin-prod-status"
-            name="status"
-            defaultValue={statusFilter}
-            className="form-field"
-          >
-            <option value="">Semua status</option>
-            <option value="aktif">Aktif</option>
-            <option value="nonaktif">Nonaktif</option>
-          </select>
-        </div>
-        <button type="submit" className="button-primary">
-          Filter
-        </button>
-      </form>
+      ) : null}
 
       {all.length === 0 ? (
         <EmptyState
@@ -331,7 +432,9 @@ export default async function AdminProductsPage({
                 <h2 className="editorial-heading border-b border-champagne pb-2.5 text-2xl">
                   Hias dan Sewa Seserahan
                 </h2>
-              ) : null}
+              ) : (
+                <h2 className="sr-only">Hias dan Sewa Seserahan</h2>
+              )}
               {seserahanList.length === 0 ? (
                 <p className="rounded-[10px] border border-border bg-paper p-5 text-sm text-muted">
                   Belum ada produk pada filter Hias dan Sewa Seserahan ini.
@@ -342,6 +445,7 @@ export default async function AdminProductsPage({
                     <AdminProductCard
                       key={product.id}
                       product={product}
+                      catalogFilters={catalogFilters}
                       priority={idx === 0}
                     />
                   ))}
@@ -367,6 +471,7 @@ export default async function AdminProductsPage({
                     <AdminProductCard
                       key={product.id}
                       product={product}
+                      catalogFilters={catalogFilters}
                       priority={
                         idx === 0 &&
                         (activeFilter === "undangan_digital" || seserahanList.length === 0)

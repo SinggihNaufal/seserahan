@@ -3,6 +3,11 @@
 import { revalidatePath, revalidateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/auth/guards";
+import { getAdminCatalogFilters } from "@/lib/data/filters";
+import {
+  resolveCatalogFilter,
+  serializeProductDescription,
+} from "@/lib/domain/catalogFilters";
 import {
   canTransitionOrderStatus,
   deriveOverallOrderStatus,
@@ -157,12 +162,37 @@ export async function saveProductAction(
   const finalImages = normalizeProductImages(galleryUrls, MAX_PRODUCT_IMAGES);
   const coverImage = finalImages[0] || "";
 
+  const activeFilters = await getAdminCatalogFilters();
+  const rawFilterTags = formData.get("filterTagsJson");
+  let explicitFilterTags: string[] | null = null;
+  if (typeof rawFilterTags === "string" && rawFilterTags.trim().length > 0) {
+    try {
+      const parsedTags = JSON.parse(rawFilterTags);
+      if (Array.isArray(parsedTags)) {
+        explicitFilterTags = parsedTags
+          .map(
+            (t) =>
+              resolveCatalogFilter(parsed.data.productType, String(t), activeFilters)
+                ?.key ?? ""
+          )
+          .filter(Boolean);
+      }
+    } catch {
+      explicitFilterTags = null;
+    }
+  }
+
   const productPayload: Record<string, unknown> = {
     category_id: parsed.data.categoryId,
     name: parsed.data.name,
     slug: parsed.data.slug,
     short_description: parsed.data.shortDescription,
-    description: parsed.data.description,
+    description: serializeProductDescription(
+      parsed.data.description,
+      parsed.data.productType,
+      explicitFilterTags,
+      activeFilters
+    ),
     terms_conditions: parsed.data.termsConditions,
     preview_url:
       parsed.data.productType === "undangan_digital"
@@ -261,9 +291,18 @@ export async function saveProductAction(
 
   if (savedId) {
     // Replace product_images in exact display order (0..MAX_PRODUCT_IMAGES-1).
-    await supabase.from("product_images").delete().eq("product_id", savedId);
+    const { error: deleteImagesError } = await supabase
+      .from("product_images")
+      .delete()
+      .eq("product_id", savedId);
+    if (deleteImagesError) {
+      return {
+        status: "error",
+        message: "Gagal memperbarui daftar foto produk. Silakan coba lagi.",
+      };
+    }
     if (finalImages.length > 0) {
-      await supabase.from("product_images").insert(
+      const { error: insertImagesError } = await supabase.from("product_images").insert(
         finalImages.map((url, sortOrder) => ({
           product_id: savedId,
           image_url: url,
@@ -271,6 +310,12 @@ export async function saveProductAction(
           sort_order: sortOrder,
         }))
       );
+      if (insertImagesError) {
+        return {
+          status: "error",
+          message: "Sebagian foto produk gagal disimpan. Periksa kembali galeri produk lalu simpan ulang.",
+        };
+      }
     }
 
     const keepIds: string[] = [];

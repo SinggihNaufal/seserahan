@@ -2,14 +2,26 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
+import {
+  FilterPopoverMenu,
+  type FilterLinkGroup,
+} from "@/components/catalog/FilterPopoverMenu";
 import { WeddingRingsMark } from "@/components/ui/BotanicalAccent";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { getPublicCatalogFilters } from "@/lib/data/filters";
 import { getPublicGalleryItems } from "@/lib/data/gallery";
 import {
   filterGalleryItems,
   type GalleryCategory,
   type StudioGalleryItem,
 } from "@/lib/data/studioContent";
+import {
+  buildFilteredCatalogHref,
+  getCatalogFilterByKey,
+  getCatalogFiltersForCategory,
+  resolveCatalogFilter,
+  type CatalogFilterOption,
+} from "@/lib/domain/catalogFilters";
 import { isUnoptimizedImageUrl } from "@/lib/domain/orders";
 import { getBusinessConfig } from "@/lib/supabase/env";
 
@@ -76,13 +88,55 @@ function buildEditorialSpreads(items: StudioGalleryItem[]): EditorialSpread[] {
   return spreads;
 }
 
+function GallerySpecsList({
+  item,
+  compact = false,
+}: {
+  item: StudioGalleryItem;
+  compact?: boolean;
+}) {
+  const isDigital = item.category === "undangan_digital";
+  if (!item.materials && !item.tools && !item.extraNote) return null;
+
+  return (
+    <dl
+      className={`mt-2.5 space-y-1.5 border-t border-border/70 pt-2.5 leading-relaxed ${
+        compact ? "text-[11px]" : "text-xs sm:text-[13px]"
+      }`}
+    >
+      {item.materials ? (
+        <div className={compact ? "line-clamp-2" : ""}>
+          <dt className="inline font-semibold text-charcoal">Bahan: </dt>
+          <dd className="inline text-muted">{item.materials}</dd>
+        </div>
+      ) : null}
+      {item.tools ? (
+        <div className={compact ? "line-clamp-2" : ""}>
+          <dt className="inline font-semibold text-charcoal">
+            {isDigital ? "Fitur & Kelengkapan: " : "Alat & Kelengkapan: "}
+          </dt>
+          <dd className="inline text-muted">{item.tools}</dd>
+        </div>
+      ) : null}
+      {item.extraNote ? (
+        <div className={compact ? "line-clamp-2" : ""}>
+          <dt className="inline font-semibold text-charcoal">Lainnya: </dt>
+          <dd className="inline text-muted">{item.extraNote}</dd>
+        </div>
+      ) : null}
+    </dl>
+  );
+}
+
 function GalleryFigure({
   item,
   variant,
+  catalogFilters,
   isLcp = false,
 }: {
   item: StudioGalleryItem;
   variant: "feature" | "wide" | "pair";
+  catalogFilters: readonly CatalogFilterOption[];
   isLcp?: boolean;
 }) {
   const aspectClass =
@@ -106,9 +160,18 @@ function GalleryFigure({
         ? "mt-1 font-serif text-[22px] leading-snug font-medium text-charcoal"
         : "mt-1 font-serif text-lg leading-snug font-medium text-charcoal sm:text-xl";
 
+  const filterOpt = getCatalogFilterByKey(item.filterKey, catalogFilters);
+  const categoryLabel =
+    item.category === "undangan_digital"
+      ? "Undangan Digital"
+      : "Hias dan Sewa Seserahan";
+
   return (
     <figure className="group flex flex-col">
-      <div className={`relative w-full overflow-hidden bg-[#e5e1d7] ${aspectClass}`}>
+      <Link
+        href={item.ctaHref}
+        className={`relative block w-full overflow-hidden bg-[#e5e1d7] ${aspectClass}`}
+      >
         <Image
           src={item.image}
           alt={item.alt}
@@ -121,24 +184,26 @@ function GalleryFigure({
           className="object-cover saturate-[0.82] transition-transform duration-500 ease-[var(--ease-atelier)] group-hover:scale-[1.03]"
         />
         <span className="absolute top-2.5 left-2.5 bg-paper/95 px-2 py-1 text-[9px] font-medium tracking-[0.08em] text-charcoal uppercase sm:top-3 sm:left-3 sm:px-2.5 sm:py-1.5 sm:text-[10px] sm:tracking-[0.1em]">
-          {item.category === "undangan_digital" ? "Undangan Digital" : "Hias dan Sewa Seserahan"}
+          {categoryLabel}
         </span>
-      </div>
+      </Link>
 
       <figcaption className="mt-3 flex flex-1 flex-col">
-        <p className="text-[9px] font-semibold tracking-[0.14em] text-clay uppercase sm:text-[10px] sm:tracking-[0.16em]">
-          {item.palette}
-        </p>
-        <h2 className={titleClass}>{item.title}</h2>
-        {item.materialNote ? (
-          <p
-            className={`mt-1 text-xs leading-relaxed text-muted ${
-              variant === "pair" ? "line-clamp-2" : "max-w-md sm:text-sm"
-            }`}
-          >
-            {item.materialNote}
+        <div className="flex flex-wrap items-center gap-2">
+          {filterOpt ? (
+            <Link
+              href={item.ctaHref}
+              className="rounded-full border border-border bg-ivory px-2.5 py-0.5 text-[10px] font-medium text-deep-sage transition-colors hover:border-deep-sage"
+            >
+              {filterOpt.label}
+            </Link>
+          ) : null}
+          <p className="text-[9px] font-semibold tracking-[0.14em] text-clay uppercase sm:text-[10px] sm:tracking-[0.16em]">
+            {item.palette}
           </p>
-        ) : null}
+        </div>
+        <h2 className={titleClass}>{item.title}</h2>
+        <GallerySpecsList item={item} compact={variant === "pair"} />
         <Link
           href={item.ctaHref}
           className="editorial-underline mt-auto pt-2.5 self-start text-deep-sage sm:pt-3"
@@ -153,7 +218,7 @@ function GalleryFigure({
 export default async function GaleriPage({
   searchParams,
 }: {
-  searchParams: Promise<{ kategori?: string }>;
+  searchParams: Promise<{ kategori?: string; filter?: string }>;
 }) {
   const params = await searchParams;
   const activeFilter: GalleryCategory =
@@ -161,13 +226,64 @@ export default async function GaleriPage({
       ? params.kategori
       : "semua";
 
-  const { items: allGalleryItems } = await getPublicGalleryItems();
-  const items = filterGalleryItems(activeFilter, allGalleryItems);
+  const [{ items: allGalleryItems }, catalogFilters] = await Promise.all([
+    getPublicGalleryItems(),
+    getPublicCatalogFilters(),
+  ]);
+  const activeSubFilter = resolveCatalogFilter(activeFilter, params.filter, catalogFilters);
+  const subFilterOptions = getCatalogFiltersForCategory(activeFilter, catalogFilters);
+  const items = filterGalleryItems(activeFilter, allGalleryItems, activeSubFilter?.key);
   const spreads = buildEditorialSpreads(items);
   const { name, whatsappNumber } = getBusinessConfig();
   const waHref = `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(
     `Halo ${name}, saya melihat galeri studio dan ingin berkonsultasi mengenai paket acara saya.`
   )}`;
+
+  function buildGalleryFilterHref(nextFilterKey?: string, nextCategory?: GalleryCategory) {
+    const cat = nextCategory ?? activeFilter;
+    const p = new URLSearchParams();
+    if (cat !== "semua") p.set("kategori", cat);
+    if (nextFilterKey) p.set("filter", nextFilterKey);
+    const qs = p.toString();
+    return qs ? `/galeri?${qs}` : "/galeri";
+  }
+
+  const galleryFilterGroups: FilterLinkGroup[] =
+    activeFilter === "semua"
+      ? [
+          {
+            heading: "Hias dan Sewa Seserahan",
+            options: getCatalogFiltersForCategory("seserahan", catalogFilters).map((opt) => ({
+              key: opt.key,
+              label: opt.label,
+              href: buildGalleryFilterHref(opt.key, "seserahan"),
+              active: activeSubFilter?.key === opt.key,
+            })),
+          },
+          {
+            heading: "Undangan Digital",
+            options: getCatalogFiltersForCategory("undangan-digital", catalogFilters).map((opt) => ({
+              key: opt.key,
+              label: opt.label,
+              href: buildGalleryFilterHref(opt.key, "undangan-digital"),
+              active: activeSubFilter?.key === opt.key,
+            })),
+          },
+        ]
+      : [
+          {
+            heading:
+              activeFilter === "undangan-digital"
+                ? "Tema Undangan Digital"
+                : "Bahan & Jenis Seserahan",
+            options: subFilterOptions.map((opt) => ({
+              key: opt.key,
+              label: opt.label,
+              href: buildGalleryFilterHref(opt.key),
+              active: activeSubFilter?.key === opt.key,
+            })),
+          },
+        ];
 
   return (
     <div className="page-container py-10 lg:py-16">
@@ -195,34 +311,78 @@ export default async function GaleriPage({
         </p>
       </header>
 
-      <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-b border-border">
-        <nav aria-label="Filter galeri" className="flex flex-wrap items-center gap-x-6 gap-y-1">
-          {FILTER_TABS.map((tab) => {
-            const active = activeFilter === tab.key;
-            return (
+      <div className="mt-8 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-1">
+          <nav aria-label="Filter kategori galeri" className="flex flex-wrap items-center gap-x-6 gap-y-1">
+            {FILTER_TABS.map((tab) => {
+              const active = activeFilter === tab.key;
+              return (
+                <Link
+                  key={tab.key}
+                  href={tab.href}
+                  aria-current={active ? "page" : undefined}
+                  className={`inline-flex min-h-[44px] items-center border-b-2 text-[11px] font-medium tracking-[0.15em] whitespace-nowrap uppercase transition-colors ${
+                    active
+                      ? "border-deep-sage text-deep-sage"
+                      : "border-transparent text-muted hover:text-charcoal"
+                  }`}
+                >
+                  {tab.label}
+                </Link>
+              );
+            })}
+          </nav>
+          <div className="flex items-center gap-3 py-1">
+            <p className="text-xs text-muted">{items.length} foto</p>
+            <FilterPopoverMenu
+              label="Filter galeri"
+              title="Filter Bahan & Tema"
+              activeCount={activeSubFilter ? 1 : 0}
+              allOption={{
+                label: activeFilter === "semua" ? "Semua Foto" : "Semua",
+                href: buildGalleryFilterHref(),
+                active: !activeSubFilter,
+              }}
+              groups={galleryFilterGroups}
+              resetHref={buildGalleryFilterHref()}
+            />
+          </div>
+        </div>
+
+        {activeSubFilter ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-border bg-ivory px-4 py-2.5 text-xs">
+            <p className="text-charcoal">
+              Filter galeri:{" "}
+              <strong className="text-deep-sage">{activeSubFilter.label}</strong> ({items.length}{" "}
+              foto)
+            </p>
+            <div className="flex flex-wrap items-center gap-3">
               <Link
-                key={tab.key}
-                href={tab.href}
-                aria-current={active ? "page" : undefined}
-                className={`inline-flex min-h-[44px] items-center border-b-2 text-[11px] font-medium tracking-[0.15em] whitespace-nowrap uppercase transition-colors ${
-                  active
-                    ? "border-deep-sage text-deep-sage"
-                    : "border-transparent text-muted hover:text-charcoal"
-                }`}
+                href={buildFilteredCatalogHref(
+                  activeSubFilter.category,
+                  activeSubFilter.key,
+                  catalogFilters
+                )}
+                className="font-medium text-deep-sage underline underline-offset-4 hover:opacity-80"
               >
-                {tab.label}
+                Lihat produk terkait ↗
               </Link>
-            );
-          })}
-        </nav>
-        <p className="py-2 text-xs text-muted">{items.length} foto</p>
+              <Link
+                href={buildGalleryFilterHref()}
+                className="font-medium text-muted underline underline-offset-4 hover:text-charcoal"
+              >
+                Hapus filter
+              </Link>
+            </div>
+          </div>
+        ) : null}
       </div>
 
       {spreads.length === 0 ? (
         <div className="mt-10">
           <EmptyState
-            title="Belum ada foto pada kategori ini"
-            description="Tambahkan atau aktifkan foto melalui menu Galeri di panel admin."
+            title="Belum ada foto pada filter ini"
+            description="Pilih kategori atau filter lain untuk melihat detail bahan dan alat studio."
             actionLabel="Lihat Semua Foto"
             actionHref="/galeri"
           />
@@ -245,14 +405,27 @@ export default async function GaleriPage({
                     <GalleryFigure
                       item={spread.feature}
                       variant="feature"
+                      catalogFilters={catalogFilters}
                       isLcp={isFirstSpread}
                     />
                   </div>
                   <div className={`flex flex-col gap-6 ${mirrored ? "lg:order-1" : ""}`}>
-                    <GalleryFigure item={spread.wide} variant="wide" />
+                    <GalleryFigure
+                      item={spread.wide}
+                      variant="wide"
+                      catalogFilters={catalogFilters}
+                    />
                     <div className="grid grid-cols-2 gap-3.5 sm:gap-5">
-                      <GalleryFigure item={spread.pair[0]} variant="pair" />
-                      <GalleryFigure item={spread.pair[1]} variant="pair" />
+                      <GalleryFigure
+                        item={spread.pair[0]}
+                        variant="pair"
+                        catalogFilters={catalogFilters}
+                      />
+                      <GalleryFigure
+                        item={spread.pair[1]}
+                        variant="pair"
+                        catalogFilters={catalogFilters}
+                      />
                     </div>
                   </div>
                 </div>
@@ -271,12 +444,21 @@ export default async function GaleriPage({
                     <GalleryFigure
                       item={spread.feature}
                       variant="feature"
+                      catalogFilters={catalogFilters}
                       isLcp={isFirstSpread}
                     />
                   </div>
                   <div className={`flex flex-col gap-6 ${mirrored ? "lg:order-1" : ""}`}>
-                    <GalleryFigure item={spread.stacked[0]} variant="wide" />
-                    <GalleryFigure item={spread.stacked[1]} variant="wide" />
+                    <GalleryFigure
+                      item={spread.stacked[0]}
+                      variant="wide"
+                      catalogFilters={catalogFilters}
+                    />
+                    <GalleryFigure
+                      item={spread.stacked[1]}
+                      variant="wide"
+                      catalogFilters={catalogFilters}
+                    />
                   </div>
                 </div>
               );
@@ -294,22 +476,35 @@ export default async function GaleriPage({
                     <GalleryFigure
                       item={spread.feature}
                       variant="feature"
+                      catalogFilters={catalogFilters}
                       isLcp={isFirstSpread}
                     />
                   </div>
                   <div className={mirrored ? "lg:order-1" : ""}>
-                    <GalleryFigure item={spread.wide} variant="wide" />
+                    <GalleryFigure
+                      item={spread.wide}
+                      variant="wide"
+                      catalogFilters={catalogFilters}
+                    />
                   </div>
                 </div>
               );
             }
 
+            const soloFilterOpt = getCatalogFilterByKey(spread.item.filterKey, catalogFilters);
+            const soloCategoryLabel =
+              spread.item.category === "undangan_digital"
+                ? "Undangan Digital"
+                : "Hias dan Sewa Seserahan";
             return (
               <figure
                 key={spread.item.id}
                 className="group grid grid-cols-1 items-center gap-6 lg:grid-cols-[1.08fr_0.92fr]"
               >
-                <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#e5e1d7]">
+                <Link
+                  href={spread.item.ctaHref}
+                  className="relative block aspect-[4/3] w-full overflow-hidden bg-[#e5e1d7]"
+                >
                   <Image
                     src={spread.item.image}
                     alt={spread.item.alt}
@@ -322,23 +517,27 @@ export default async function GaleriPage({
                     className="object-cover saturate-[0.82] transition-transform duration-500 ease-[var(--ease-atelier)] group-hover:scale-[1.03]"
                   />
                   <span className="absolute top-2.5 left-2.5 bg-paper/95 px-2 py-1 text-[9px] font-medium tracking-[0.08em] text-charcoal uppercase sm:top-3 sm:left-3 sm:px-2.5 sm:py-1.5 sm:text-[10px] sm:tracking-[0.1em]">
-                    {spread.item.category === "undangan_digital"
-                      ? "Undangan Digital"
-                      : "Hias dan Sewa Seserahan"}
+                    {soloCategoryLabel}
                   </span>
-                </div>
+                </Link>
                 <figcaption className="flex flex-col">
-                  <p className="text-[10px] font-semibold tracking-[0.16em] text-clay uppercase">
-                    {spread.item.palette}
-                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {soloFilterOpt ? (
+                      <Link
+                        href={spread.item.ctaHref}
+                        className="rounded-full border border-border bg-ivory px-2.5 py-0.5 text-[10px] font-medium text-deep-sage transition-colors hover:border-deep-sage"
+                      >
+                        {soloFilterOpt.label}
+                      </Link>
+                    ) : null}
+                    <p className="text-[10px] font-semibold tracking-[0.16em] text-clay uppercase">
+                      {spread.item.palette}
+                    </p>
+                  </div>
                   <h2 className="mt-1.5 font-serif text-3xl leading-snug font-medium text-charcoal">
                     {spread.item.title}
                   </h2>
-                  {spread.item.materialNote ? (
-                    <p className="mt-2 max-w-md text-sm leading-relaxed text-muted">
-                      {spread.item.materialNote}
-                    </p>
-                  ) : null}
+                  <GallerySpecsList item={spread.item} />
                   <Link
                     href={spread.item.ctaHref}
                     className="editorial-underline mt-4 self-start text-deep-sage"

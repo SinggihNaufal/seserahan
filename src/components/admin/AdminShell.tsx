@@ -230,7 +230,7 @@ export function AdminShell({
               type="button"
               onClick={() => setMobileOpen(true)}
               aria-expanded={mobileOpen}
-              className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-border-strong bg-paper px-3 text-sm font-medium text-charcoal lg:hidden"
+              className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-button-secondary-border bg-button-secondary px-3 text-sm font-medium text-button-secondary-ink transition-colors hover:border-button-secondary-border-hover hover:bg-button-secondary-hover lg:hidden"
             >
               <Menu className="h-4 w-4" aria-hidden="true" />
               <span>Menu</span>
@@ -244,7 +244,7 @@ export function AdminShell({
               onClick={() => setCollapsed((prev) => !prev)}
               aria-label={collapsed ? "Perbesar sidebar" : "Perkecil sidebar"}
               title={collapsed ? "Perbesar sidebar" : "Perkecil sidebar"}
-              className="hidden h-9 w-9 items-center justify-center rounded-lg border border-border-strong bg-paper text-charcoal transition-colors hover:border-deep-sage hover:text-deep-sage lg:inline-flex"
+              className="hidden h-9 w-9 items-center justify-center rounded-lg border border-button-secondary-border bg-button-secondary text-button-secondary-ink transition-colors hover:border-button-secondary-border-hover hover:bg-button-secondary-hover lg:inline-flex"
             >
               {collapsed ? (
                 <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />

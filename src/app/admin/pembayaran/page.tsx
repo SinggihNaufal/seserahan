@@ -8,6 +8,7 @@ import {
   type PaymentAnalyticsInput,
 } from "@/lib/domain/analytics";
 import { formatDateId, formatRupiah } from "@/lib/domain/orders";
+import { getRevenueSharingConfig } from "@/lib/data/revenueSharing";
 import { getBusinessConfig } from "@/lib/supabase/env";
 import { PaymentAnalyticsReport } from "@/components/admin/PaymentAnalyticsReport";
 import { PaymentConfirmButton } from "@/components/admin/PaymentConfirmButton";
@@ -33,12 +34,15 @@ export default async function AdminPaymentsPage({
 
   const supabase = await createClient();
 
-  const { data: payments } = await supabase
-    .from("payments")
-    .select(
-      "id, order_id, amount, payment_status, is_demo, paid_at, created_at, order:orders(id, order_number, customer_name, order_status)"
-    )
-    .order("created_at", { ascending: false });
+  const [{ data: payments, error: paymentsError }, revenueConfig] = await Promise.all([
+    supabase
+      .from("payments")
+      .select(
+        "id, order_id, amount, payment_status, is_demo, paid_at, created_at, order:orders(id, order_number, customer_name, order_status)"
+      )
+      .order("created_at", { ascending: false }),
+    getRevenueSharingConfig(),
+  ]);
 
   const normalizedPayments = (payments ?? []).map((pay) => {
     const ord = Array.isArray(pay.order) ? pay.order[0] : pay.order;
@@ -89,11 +93,21 @@ export default async function AdminPaymentsPage({
         <h1 className="editorial-heading text-3xl sm:text-4xl">Pembayaran</h1>
       </header>
 
+      {paymentsError ? (
+        <div
+          role="alert"
+          className="rounded-xl border border-danger bg-danger-bg px-4 py-3 text-sm text-danger-ink"
+        >
+          Gagal memuat data pembayaran dari database. Silakan muat ulang halaman.
+        </div>
+      ) : null}
+
       <PaymentAnalyticsReport
         report={report}
         statusFilter={filter}
         printedAtLabel={printedAtLabel}
         businessName={businessName}
+        revenueConfig={revenueConfig}
       />
 
       <div className="flex flex-wrap items-center gap-4 border-b border-border print:hidden">

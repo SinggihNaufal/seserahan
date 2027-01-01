@@ -4,7 +4,15 @@ import { useActionState, useState } from "react";
 import Image from "next/image";
 import { ChevronLeft, ChevronRight, Plus, Trash2, X } from "lucide-react";
 import { saveProductAction, type AdminActionState } from "@/app/admin/actions";
+import { CatalogFilterManager } from "@/components/admin/CatalogFilterManager";
 import { InvitationPreviewCard } from "@/components/catalog/InvitationPreviewCard";
+import {
+  getCatalogFiltersForCategory,
+  getMatchingCatalogFilters,
+  parseProductDescription,
+  resolveCatalogFilter,
+  type ManagedCatalogFilter,
+} from "@/lib/domain/catalogFilters";
 import {
   DEFAULT_DIGITAL_TERMS,
   DEFAULT_RENTAL_TERMS,
@@ -37,10 +45,12 @@ interface VariantDraft {
 
 export function ProductForm({
   categories,
+  catalogFilters,
   product,
   defaultProductType = "seserahan",
 }: {
   categories: Category[];
+  catalogFilters: ManagedCatalogFilter[];
   product?: ProductWithRelations;
   defaultProductType?: ProductType;
 }) {
@@ -55,6 +65,8 @@ export function ProductForm({
   const [categoryId, setCategoryId] = useState(
     product?.category_id || matchingCategory?.id || categories[0]?.id || ""
   );
+  const [isActive, setIsActive] = useState(product ? product.is_active : true);
+  const [urlError, setUrlError] = useState<string | null>(null);
   const [basePrice, setBasePrice] = useState(String(product?.base_price ?? (initialType === "undangan_digital" ? 299000 : 1500000)));
   const [galleryUrls, setGalleryUrls] = useState<string[]>(() => {
     const existing =
@@ -72,6 +84,16 @@ export function ProductForm({
   const [urlDraft, setUrlDraft] = useState("");
   const [previewUrl, setPreviewUrl] = useState(product?.preview_url ?? "");
   const [shortDescription, setShortDescription] = useState(product?.short_description ?? "");
+  const initialParsedDesc = parseProductDescription(product?.description);
+  const [description, setDescription] = useState(initialParsedDesc.cleanDescription);
+  const [selectedFilters, setSelectedFilters] = useState<string[]>(() => {
+    if (initialParsedDesc.explicitFilterKeys !== null) {
+      return initialParsedDesc.explicitFilterKeys;
+    }
+    return product
+      ? getMatchingCatalogFilters(product, catalogFilters).map((opt) => opt.key)
+      : [];
+  });
   const [isFeatured, setIsFeatured] = useState(product?.is_featured ?? false);
   const [termsConditions, setTermsConditions] = useState(
     product?.terms_conditions && product.terms_conditions.trim().length > 0
@@ -93,15 +115,27 @@ export function ProductForm({
   const primaryImage = galleryUrls[0] || "";
   const remainingSlots = Math.max(0, MAX_PRODUCT_IMAGES - galleryUrls.length);
   const isInvitation = productType === "undangan_digital";
+  const categoryFilterOptions = getCatalogFiltersForCategory(productType, catalogFilters);
 
-  function addGalleryUrl(raw: string) {
+  function toggleFilterTag(key: string) {
+    setSelectedFilters((prev) =>
+      prev.includes(key) ? prev.filter((item) => item !== key) : [...prev, key]
+    );
+  }
+
+  function addGalleryUrl(raw: string): boolean {
     const clean = raw.trim();
-    if (!clean) return;
-    if (!clean.startsWith("/") && !/^https?:\/\//i.test(clean)) return;
+    if (!clean) return false;
+    if (!((clean.startsWith("/") && !clean.startsWith("//")) || /^https?:\/\//i.test(clean))) {
+      setUrlError("URL gambar harus diawali / atau https://.");
+      return false;
+    }
+    setUrlError(null);
     setGalleryUrls((prev) => {
       if (prev.includes(clean) || prev.length >= MAX_PRODUCT_IMAGES) return prev;
       return [...prev, clean];
     });
+    return true;
   }
 
   function togglePresetImage(url: string) {
@@ -173,6 +207,7 @@ export function ProductForm({
         <input type="hidden" name="variantsJson" value={variantsPayload} />
         <input type="hidden" name="galleryImagesJson" value={JSON.stringify(galleryUrls)} />
         <input type="hidden" name="coverImage" value={primaryImage} />
+        <input type="hidden" name="filterTagsJson" value={JSON.stringify(selectedFilters)} />
 
         {state.status === "error" && state.message ? (
           <div
@@ -246,6 +281,11 @@ export function ProductForm({
               onChange={(e) => {
                 const nextType = e.target.value as ProductType;
                 setProductType(nextType);
+                setSelectedFilters((prev) =>
+                  prev.filter(
+                    (key) => resolveCatalogFilter(nextType, key, catalogFilters) !== null
+                  )
+                );
                 const nextCat = categories.find((c) =>
                   nextType === "undangan_digital"
                     ? c.slug.includes("undangan")
@@ -421,8 +461,12 @@ export function ProductForm({
                 type="text"
                 value={urlDraft}
                 disabled={remainingSlots === 0}
-                onChange={(e) => setUrlDraft(e.target.value)}
+                onChange={(e) => {
+                  setUrlDraft(e.target.value);
+                  if (urlError) setUrlError(null);
+                }}
                 placeholder="/images/... atau https://..."
+                aria-invalid={Boolean(urlError)}
                 className="form-field"
               />
             </div>
@@ -430,14 +474,14 @@ export function ProductForm({
               type="button"
               disabled={remainingSlots === 0 || !urlDraft.trim()}
               onClick={() => {
-                addGalleryUrl(urlDraft);
-                setUrlDraft("");
+                if (addGalleryUrl(urlDraft)) setUrlDraft("");
               }}
               className="button-secondary shrink-0"
             >
               Tambah URL
             </button>
           </div>
+          {urlError ? <p className="text-xs text-danger-ink">{urlError}</p> : null}
 
           <div>
             <p className="mb-2 text-xs font-medium text-muted">
@@ -507,11 +551,49 @@ export function ProductForm({
             id="prod-desc"
             name="description"
             rows={4}
-            defaultValue={product?.description}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
             placeholder="Detail material, ukuran, dan apa saja yang termasuk dalam paket"
             className="form-field"
             required
           />
+        </div>
+
+        <div>
+          <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm font-medium text-charcoal">
+              Filter Katalog &amp; Galeri
+            </p>
+            <CatalogFilterManager
+              filters={catalogFilters}
+              defaultCategory={productType}
+              compact
+            />
+          </div>
+          <p className="mb-2.5 text-xs text-muted">
+            Pilih filter bahan/tema agar produk ini muncul di bawah foto produk dan terhubung ke
+            Detail Material &amp; Suasana.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {categoryFilterOptions.map((opt) => {
+              const active = selectedFilters.includes(opt.key);
+              return (
+                <button
+                  key={opt.key}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => toggleFilterTag(opt.key)}
+                  className={`inline-flex min-h-[38px] items-center rounded-full border px-3.5 text-xs font-medium transition-colors ${
+                    active
+                      ? "border-deep-sage bg-deep-sage text-paper"
+                      : "border-button-secondary-border bg-button-secondary text-button-secondary-ink hover:border-button-secondary-border-hover hover:bg-button-secondary-hover"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         <div>
@@ -543,7 +625,8 @@ export function ProductForm({
             <input
               type="checkbox"
               name="isActive"
-              defaultChecked={product ? product.is_active : true}
+              checked={isActive}
+              onChange={(e) => setIsActive(e.target.checked)}
               className="h-5 w-5 rounded accent-deep-sage"
             />
             <span>Aktif (tampil di katalog user)</span>
@@ -586,8 +669,14 @@ export function ProductForm({
                   className="grid grid-cols-1 gap-3 rounded-xl border border-border bg-ivory p-4 sm:grid-cols-[1.1fr_1.2fr_0.75fr_auto_auto] sm:items-end"
                 >
                   <div>
-                    <label className="mb-1 block text-xs font-medium text-charcoal">Nama paket</label>
+                    <label
+                      htmlFor={`variant-name-${index}`}
+                      className="mb-1 block text-xs font-medium text-charcoal"
+                    >
+                      Nama paket
+                    </label>
                     <input
+                      id={`variant-name-${index}`}
                       type="text"
                       value={variant.name}
                       onChange={(e) => updateVariant(index, { name: e.target.value })}
@@ -596,8 +685,14 @@ export function ProductForm({
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-xs font-medium text-charcoal">Keterangan</label>
+                    <label
+                      htmlFor={`variant-desc-${index}`}
+                      className="mb-1 block text-xs font-medium text-charcoal"
+                    >
+                      Keterangan
+                    </label>
                     <input
+                      id={`variant-desc-${index}`}
                       type="text"
                       value={variant.description}
                       onChange={(e) => updateVariant(index, { description: e.target.value })}
@@ -606,9 +701,16 @@ export function ProductForm({
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-xs font-medium text-charcoal">Harga (Rp)</label>
+                    <label
+                      htmlFor={`variant-price-${index}`}
+                      className="mb-1 block text-xs font-medium text-charcoal"
+                    >
+                      Harga (Rp)
+                    </label>
                     <input
+                      id={`variant-price-${index}`}
                       type="number"
+                      inputMode="numeric"
                       min={0}
                       step="1000"
                       value={variant.price}
@@ -629,7 +731,7 @@ export function ProductForm({
                     type="button"
                     onClick={() => removeVariant(index)}
                     aria-label={`Hapus varian ${variant.name || index + 1}`}
-                    className="flex h-[44px] w-[44px] items-center justify-center rounded-xl border border-danger text-danger-ink hover:bg-danger-bg"
+                    className="flex h-[44px] w-[44px] items-center justify-center rounded-xl border border-danger/70 bg-danger-bg text-danger-ink transition-colors hover:border-danger hover:bg-danger-bg-hover"
                   >
                     <Trash2 className="h-4 w-4" aria-hidden="true" />
                   </button>

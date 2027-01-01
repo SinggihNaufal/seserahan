@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { requireAdmin } from "@/lib/auth/guards";
+import { getAdminCatalogFilters } from "@/lib/data/filters";
+import { isMainCategorySlug } from "@/lib/domain/catalogFilters";
 import { createClient } from "@/lib/supabase/server";
 import { ProductForm } from "@/components/admin/ProductForm";
 import type { Category, ProductType } from "@/types/database";
@@ -23,10 +25,13 @@ export default async function NewProductPage({
 
   await requireAdmin("/admin/produk/baru");
   const supabase = await createClient();
-  const { data: categories } = await supabase
-    .from("categories")
-    .select("*")
-    .order("sort_order", { ascending: true });
+  const [{ data: categories }, catalogFilters] = await Promise.all([
+    supabase.from("categories").select("*").order("sort_order", { ascending: true }),
+    getAdminCatalogFilters(),
+  ]);
+  const mainCategories = ((categories ?? []) as Category[]).filter((c) =>
+    isMainCategorySlug(c.slug)
+  );
 
   return (
     <div className="space-y-6">
@@ -43,7 +48,8 @@ export default async function NewProductPage({
           : "Tambah Paket Hias dan Sewa Seserahan"}
       </h1>
       <ProductForm
-        categories={(categories ?? []) as Category[]}
+        categories={mainCategories}
+        catalogFilters={catalogFilters}
         defaultProductType={defaultType}
       />
     </div>

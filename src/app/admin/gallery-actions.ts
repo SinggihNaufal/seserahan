@@ -3,6 +3,13 @@
 import { revalidatePath, revalidateTag } from "next/cache";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth/guards";
+import { getAdminCatalogFilters } from "@/lib/data/filters";
+import {
+  buildFilteredCatalogHref,
+  buildGalleryCtaLabel,
+  resolveCatalogFilter,
+  serializeGallerySpecs,
+} from "@/lib/domain/catalogFilters";
 import { slugify } from "@/lib/domain/orders";
 import { createClient } from "@/lib/supabase/server";
 import { ALLOWED_IMAGE_MIME, MAX_IMAGE_SIZE_BYTES } from "@/lib/validators/schemas";
@@ -12,18 +19,21 @@ const galleryItemSchema = z.object({
   id: z.string().uuid().optional(),
   title: z.string().trim().min(2, "Judul foto minimal 2 karakter.").max(120),
   category: z.enum(["seserahan", "undangan_digital"]),
+  productFilter: z.string().trim().max(60).optional().default(""),
   imageUrl: z
     .string()
     .trim()
     .max(500)
     .refine(
-      (v) => v === "" || v.startsWith("/") || /^https?:\/\//i.test(v),
+      (v) => v === "" || (v.startsWith("/") && !v.startsWith("//")) || /^https?:\/\//i.test(v),
       "URL foto harus diawali / atau https://."
     )
     .optional()
     .default(""),
   palette: z.string().trim().max(120).optional().default(""),
-  materialNote: z.string().trim().max(320).optional().default(""),
+  materials: z.string().trim().min(2, "Isi keterangan bahan/material minimal 2 karakter.").max(350),
+  tools: z.string().trim().min(2, "Isi alat/kelengkapan minimal 2 karakter.").max(350),
+  extraNote: z.string().trim().max(350).optional().default(""),
   sortOrder: z.coerce.number().int().min(0).max(999).default(1),
   isActive: z.boolean().default(true),
 });
@@ -67,9 +77,12 @@ export async function saveGalleryItemAction(
     id,
     title: formData.get("title") || "",
     category: formData.get("category") === "undangan_digital" ? "undangan_digital" : "seserahan",
+    productFilter: formData.get("productFilter") || "",
     imageUrl: formData.get("imageUrl") || "",
     palette: formData.get("palette") || "",
-    materialNote: formData.get("materialNote") || "",
+    materials: formData.get("materials") || "",
+    tools: formData.get("tools") || "",
+    extraNote: formData.get("extraNote") || "",
     sortOrder: formData.get("sortOrder") || "1",
     isActive: formData.get("isActive") === "on",
   });
@@ -102,21 +115,27 @@ export async function saveGalleryItemAction(
   }
 
   const supabase = await createClient();
-  const isDigital = parsed.data.category === "undangan_digital";
-  let ctaLabel = isDigital ? "Lihat Undangan Digital" : "Lihat Hias dan Sewa Seserahan";
-  let ctaHref = isDigital ? "/produk?kategori=undangan-digital" : "/produk?kategori=seserahan";
-
-  if (id) {
-    const { data: existing } = await supabase
-      .from("gallery_items")
-      .select("category, cta_label, cta_href")
-      .eq("id", id)
-      .maybeSingle();
-    if (existing && existing.category === parsed.data.category) {
-      if (existing.cta_label?.trim()) ctaLabel = existing.cta_label.trim();
-      if (existing.cta_href?.trim()) ctaHref = existing.cta_href.trim();
-    }
-  }
+  const activeFilters = await getAdminCatalogFilters();
+  const resolvedFilter = resolveCatalogFilter(
+    parsed.data.category,
+    parsed.data.productFilter,
+    activeFilters
+  );
+  const ctaLabel = buildGalleryCtaLabel(
+    parsed.data.category,
+    resolvedFilter?.key,
+    activeFilters
+  );
+  const ctaHref = buildFilteredCatalogHref(
+    parsed.data.category,
+    resolvedFilter?.key,
+    activeFilters
+  );
+  const materialNote = serializeGallerySpecs({
+    materials: parsed.data.materials,
+    tools: parsed.data.tools,
+    extraNote: parsed.data.extraNote,
+  });
 
   const payload = {
     title: parsed.data.title,
@@ -124,7 +143,7 @@ export async function saveGalleryItemAction(
     image_url: finalImageUrl,
     alt_text: parsed.data.title,
     palette: parsed.data.palette,
-    material_note: parsed.data.materialNote,
+    material_note: materialNote,
     cta_label: ctaLabel,
     cta_href: ctaHref,
     sort_order: parsed.data.sortOrder,
@@ -155,7 +174,11 @@ export async function saveGalleryItemAction(
     action: id ? "update_gallery_item" : "create_gallery_item",
     entity_type: "gallery",
     entity_id: saved.id,
-    metadata: { title: parsed.data.title, category: parsed.data.category },
+    metadata: {
+      title: parsed.data.title,
+      category: parsed.data.category,
+      product_filter: resolvedFilter?.key || null,
+    },
   });
 
   revalidateGalleryPaths();
@@ -172,24 +195,32 @@ export async function toggleGalleryItemActiveAction(
   nextActive: boolean
 ): Promise<AdminActionState> {
   const { user } = await requireAdmin("/admin/galeri");
+  const validId = z.string().uuid().safeParse(id);
+  if (!validId.success) {
+    return { status: "error", message: "ID foto galeri tidak valid." };
+  }
+
   const supabase = await createClient();
   const { data: updated, error } = await supabase
     .from("gallery_items")
     .update({ is_active: nextActive })
-    .eq("id", id)
-    .select("title")
+    .eq("id", validId.data)
+    .select("id, title")
     .maybeSingle();
 
   if (error) {
     return { status: "error", message: "Status foto gagal diubah." };
+  }
+  if (!updated?.id) {
+    return { status: "error", message: "Foto galeri tidak ditemukan atau sudah dihapus." };
   }
 
   await supabase.from("admin_logs").insert({
     admin_id: user.id,
     action: nextActive ? "activate_gallery_item" : "deactivate_gallery_item",
     entity_type: "gallery",
-    entity_id: id,
-    metadata: { title: updated?.title || "" },
+    entity_id: validId.data,
+    metadata: { title: updated.title || "" },
   });
 
   revalidateGalleryPaths();
@@ -201,24 +232,32 @@ export async function toggleGalleryItemActiveAction(
 
 export async function deleteGalleryItemAction(id: string): Promise<AdminActionState> {
   const { user } = await requireAdmin("/admin/galeri");
+  const validId = z.string().uuid().safeParse(id);
+  if (!validId.success) {
+    return { status: "error", message: "ID foto galeri tidak valid." };
+  }
+
   const supabase = await createClient();
-  const { data: existing } = await supabase
+  const { data: deleted, error } = await supabase
     .from("gallery_items")
-    .select("title")
-    .eq("id", id)
+    .delete()
+    .eq("id", validId.data)
+    .select("id, title")
     .maybeSingle();
 
-  const { error } = await supabase.from("gallery_items").delete().eq("id", id);
   if (error) {
     return { status: "error", message: "Foto gagal dihapus." };
+  }
+  if (!deleted?.id) {
+    return { status: "error", message: "Foto galeri tidak ditemukan atau sudah dihapus." };
   }
 
   await supabase.from("admin_logs").insert({
     admin_id: user.id,
     action: "delete_gallery_item",
     entity_type: "gallery",
-    entity_id: id,
-    metadata: { title: existing?.title || "" },
+    entity_id: validId.data,
+    metadata: { title: deleted.title || "" },
   });
 
   revalidateGalleryPaths();

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ExternalLink } from "lucide-react";
 import { GalleryManager } from "@/components/admin/GalleryManager";
 import { requireAdmin } from "@/lib/auth/guards";
+import { getAdminCatalogFilters } from "@/lib/data/filters";
 import { getAdminGalleryItems } from "@/lib/data/gallery";
 
 export const metadata: Metadata = {
@@ -13,7 +14,10 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminGalleryPage() {
   await requireAdmin("/admin/galeri");
-  const { items, migrationRequired } = await getAdminGalleryItems();
+  const [{ items, migrationRequired }, catalogFilters] = await Promise.all([
+    getAdminGalleryItems(),
+    getAdminCatalogFilters(),
+  ]);
 
   return (
     <div className="space-y-6">
@@ -29,7 +33,11 @@ export default async function AdminGalleryPage() {
         </Link>
       </header>
 
-      <GalleryManager items={items} migrationRequired={migrationRequired} />
+      <GalleryManager
+        items={items}
+        catalogFilters={catalogFilters}
+        migrationRequired={migrationRequired}
+      />
     </div>
   );
 }

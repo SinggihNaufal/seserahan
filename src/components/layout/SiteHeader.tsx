@@ -66,7 +66,7 @@ async function HeaderUserActions({ businessName }: { businessName: string }) {
           <Link
             href="/keranjang"
             aria-label={`Keranjang belanja${cartCount > 0 ? `, ${cartCount} item` : ""}`}
-            className="relative flex h-11 w-11 items-center justify-center rounded-full border border-deep-sage/60 bg-paper text-deep-sage"
+            className="relative flex h-11 w-11 items-center justify-center rounded-full border border-button-secondary-border bg-button-secondary text-button-secondary-ink transition-colors hover:border-button-secondary-border-hover hover:bg-button-secondary-hover"
           >
             <ShoppingBag className="h-4 w-4" aria-hidden="true" />
             {cartCount > 0 ? (

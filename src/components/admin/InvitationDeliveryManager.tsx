@@ -225,7 +225,7 @@ export function InvitationDeliveryManager({
         <button
           type="button"
           onClick={() => setUsed(String(Math.min(quotaNum || 50, usedNum + 1)))}
-          className="rounded-full border border-border-strong bg-paper px-2.5 py-1 text-[11px] font-medium text-charcoal hover:border-deep-sage"
+          className="rounded-full border border-button-secondary-border bg-button-secondary px-2.5 py-1 text-[11px] font-medium text-button-secondary-ink transition-colors hover:border-button-secondary-border-hover hover:bg-button-secondary-hover"
         >
           +1 Terpakai
         </button>

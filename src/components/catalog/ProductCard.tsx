@@ -1,5 +1,11 @@
 import Link from "next/link";
 import {
+  buildFilteredCatalogHref,
+  CATALOG_FILTERS,
+  getMatchingCatalogFilters,
+  type CatalogFilterOption,
+} from "@/lib/domain/catalogFilters";
+import {
   formatRupiah,
   MAX_PRODUCT_IMAGES,
   normalizeProductImages,
@@ -8,11 +14,18 @@ import type { ProductWithRelations } from "@/types/database";
 import { InvitationPreviewCard } from "./InvitationPreviewCard";
 import { ProductImageSlider } from "./ProductImageSlider";
 
-export function ProductCard({ product }: { product: ProductWithRelations }) {
+export function ProductCard({
+  product,
+  catalogFilters = CATALOG_FILTERS,
+}: {
+  product: ProductWithRelations;
+  catalogFilters?: readonly CatalogFilterOption[];
+}) {
   const href = `/produk/${product.slug}`;
   const isInvitation = product.product_type === "undangan_digital";
   const categoryTag = isInvitation ? "Undangan Digital" : "Hias dan Sewa Seserahan";
   const microLabel = isInvitation ? "Hosting maks. 1 tahun" : "Khusus sewa";
+  const matchedFilters = getMatchingCatalogFilters(product, catalogFilters).slice(0, 2);
 
   const imageUrls = normalizeProductImages(
     Array.isArray(product.images) && product.images.length > 0
@@ -57,26 +70,36 @@ export function ProductCard({ product }: { product: ProductWithRelations }) {
           aria-label={product.name}
           className="absolute inset-0 z-[5] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-deep-sage"
         />
-        <span
+        <div
           aria-hidden="true"
-          className="pointer-events-none absolute top-2 left-2 z-10 bg-paper/95 px-1.5 py-1 text-[8px] font-medium tracking-[0.08em] text-charcoal uppercase sm:top-3 sm:left-3 sm:px-2.5 sm:py-1.5 sm:text-[10px] sm:tracking-[0.1em]"
+          className="pointer-events-none absolute inset-x-2 top-2 z-10 flex flex-wrap items-start justify-between gap-1 sm:inset-x-3 sm:top-3"
         >
-          {categoryTag}
-        </span>
-        {product.is_featured ? (
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute top-2 right-2 z-10 bg-deep-sage px-1.5 py-1 text-[8px] font-medium tracking-[0.08em] text-paper uppercase sm:top-3 sm:right-3 sm:px-2.5 sm:py-1.5 sm:text-[10px] sm:tracking-[0.1em]"
-          >
-            Favorit
+          <span className="bg-paper/95 px-1.5 py-1 text-[8px] font-medium tracking-[0.08em] text-charcoal uppercase sm:px-2.5 sm:py-1.5 sm:text-[10px] sm:tracking-[0.1em]">
+            {categoryTag}
           </span>
-        ) : null}
+          {product.is_featured ? (
+            <span className="shrink-0 bg-deep-sage px-1.5 py-1 text-[8px] font-medium tracking-[0.08em] text-paper uppercase sm:px-2.5 sm:py-1.5 sm:text-[10px] sm:tracking-[0.1em]">
+              Favorit
+            </span>
+          ) : null}
+        </div>
       </div>
 
       <div className="flex flex-1 flex-col pt-3 sm:pt-3.5">
-        <p className="text-[9px] font-semibold tracking-[0.14em] text-clay uppercase sm:text-[10px] sm:tracking-[0.16em]">
-          {microLabel}
-        </p>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {matchedFilters.map((opt) => (
+            <Link
+              key={opt.key}
+              href={buildFilteredCatalogHref(product.product_type, opt.key, catalogFilters)}
+              className="rounded-full border border-border bg-ivory px-2 py-0.5 text-[9px] font-medium text-deep-sage transition-colors hover:border-deep-sage sm:text-[10px]"
+            >
+              {opt.label}
+            </Link>
+          ))}
+          <p className="text-[9px] font-semibold tracking-[0.14em] text-clay uppercase sm:text-[10px] sm:tracking-[0.16em]">
+            {microLabel}
+          </p>
+        </div>
         <h3 className="mt-1 line-clamp-2 font-serif text-[17px] leading-snug font-medium text-charcoal sm:text-[25px]">
           <Link href={href} className="transition-colors hover:text-deep-sage">
             {product.name}

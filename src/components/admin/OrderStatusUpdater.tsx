@@ -145,7 +145,7 @@ export function OrderStatusUpdater({
                 destructive: true,
               })
             }
-            className="button-secondary w-full text-danger-ink"
+            className="button-danger w-full"
           >
             Batalkan Pesanan
           </button>
@@ -205,7 +205,7 @@ export function OrderStatusUpdater({
                           destructive: true,
                         })
                       }
-                      className="button-secondary w-full text-xs text-danger-ink"
+                      className="button-danger w-full text-xs"
                     >
                       Batalkan {copy.heading}
                     </button>
@@ -248,7 +248,7 @@ export function OrderStatusUpdater({
                           destructive: true,
                         })
                       }
-                      className="button-secondary w-full text-xs text-danger-ink"
+                      className="button-danger w-full text-xs"
                     >
                       Batalkan {copy.heading}
                     </button>

@@ -70,7 +70,6 @@ export function CatalogPageView({
           basePath={basePath}
           initialQuery={initialQuery}
           initialSort={initialSort}
-          totalCount={result.totalCount}
         />
       </div>
 

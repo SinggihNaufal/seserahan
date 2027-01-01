@@ -7,6 +7,7 @@ import { ProductPurchasePanel } from "@/components/product/ProductPurchasePanel"
 import { ProductGrid } from "@/components/catalog/ProductGrid";
 import { requireUser } from "@/lib/auth/guards";
 import { getProductBySlug } from "@/lib/data/catalog";
+import { getPublicCatalogFilters } from "@/lib/data/filters";
 
 export async function generateMetadata({
   params,
@@ -32,7 +33,10 @@ export default async function ProductDetailPage({
   const { slug } = await params;
   await requireUser(`/produk/${slug}`);
 
-  const { product, related } = await getProductBySlug(slug);
+  const [{ product, related }, catalogFilters] = await Promise.all([
+    getProductBySlug(slug),
+    getPublicCatalogFilters(),
+  ]);
   if (!product) {
     notFound();
   }
@@ -41,11 +45,10 @@ export default async function ProductDetailPage({
   const categoryHref = isInvitation
     ? "/produk?kategori=undangan-digital"
     : "/produk?kategori=seserahan";
-  const categoryName =
-    product.category?.name || (isInvitation ? "Undangan Digital" : "Seserahan");
+  const categoryName = isInvitation ? "Undangan Digital" : "Hias dan Sewa Seserahan";
 
   return (
-    <div className="page-container py-8 lg:py-14">
+    <div className="page-container py-6 lg:py-10">
       <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-muted">
         <Link href="/" className="hover:text-deep-sage">
           Beranda
@@ -60,22 +63,27 @@ export default async function ProductDetailPage({
         </span>
       </nav>
 
-      <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-[55%_1fr] lg:items-start lg:gap-12">
+      <div className="mt-5 grid grid-cols-1 gap-6 lg:grid-cols-[440px_1fr] lg:items-stretch lg:gap-10">
         <ProductGallery
+          key={`gallery-${product.id}`}
           productName={product.name}
           productSlug={product.slug}
           productType={product.product_type}
           coverImage={product.cover_image}
           images={product.images ?? []}
         />
-        <ProductPurchasePanel product={product} />
+        <ProductPurchasePanel
+          key={`panel-${product.id}`}
+          product={product}
+          catalogFilters={catalogFilters}
+        />
       </div>
 
       {related.length > 0 ? (
-        <section className="mt-16 border-t border-border pt-12">
+        <section className="mt-12 border-t border-border pt-10">
           <h2 className="editorial-heading text-3xl">Pilihan Terkait</h2>
           <div className="mt-6">
-            <ProductGrid products={related} />
+            <ProductGrid products={related} catalogFilters={catalogFilters} />
           </div>
         </section>
       ) : null}

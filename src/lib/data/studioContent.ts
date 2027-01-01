@@ -7,7 +7,11 @@ export interface StudioGalleryItem {
   title: string;
   category: "seserahan" | "undangan_digital";
   palette: string;
+  materials: string;
+  tools: string;
+  extraNote: string;
   materialNote: string;
+  filterKey: string;
   ctaLabel: string;
   ctaHref: string;
 }
@@ -20,9 +24,13 @@ export const STUDIO_GALLERY_ITEMS: StudioGalleryItem[] = [
     title: "Akrilik Cahaya Pagi",
     category: "seserahan",
     palette: "Ivory · Putih · Sage",
+    materials: "Akrilik bening 3mm, alas kayu oak terang, bunga lili putih, pita satin ivory",
+    tools: "Box akrilik tutup penuh, penyangga lipatan kain, pin kain non-bekas, kartu label nama",
+    extraNote: "Cocok untuk akad siang terang; tim datang merangkai langsung di lokasi.",
     materialNote: "Tutup akrilik bening tebal dengan tata bunga putih bersih untuk akad siang.",
-    ctaLabel: "Lihat Hias dan Sewa Seserahan",
-    ctaHref: "/produk?kategori=seserahan",
+    filterKey: "akrilik",
+    ctaLabel: "Lihat Produk Box Akrilik",
+    ctaHref: "/produk?kategori=seserahan&filter=akrilik",
   },
   {
     id: "ivory-oak-set",
@@ -31,9 +39,13 @@ export const STUDIO_GALLERY_ITEMS: StudioGalleryItem[] = [
     title: "Seri Kayu & Sage",
     category: "seserahan",
     palette: "Oak Muda · Ivory · Sage",
+    materials: "Nampan kayu oak finishing matte, kain linen ivory, pita satin sage, daun zaitun kering",
+    tools: "Set nampan kayu seragam, busa penahan botol parfum, penyangga mukena/kain, perekat aman",
+    extraNote: "Nuansa hangat dan rapi untuk acara lamaran maupun akad keluarga.",
     materialNote: "Nampan kayu seragam dengan pita kain natural untuk lamaran dan akad.",
-    ctaLabel: "Lihat Hias dan Sewa Seserahan",
-    ctaHref: "/produk?kategori=seserahan",
+    filterKey: "kayu",
+    ctaLabel: "Lihat Produk Nampan Kayu",
+    ctaHref: "/produk?kategori=seserahan&filter=kayu",
   },
   {
     id: "acrylic-sage-ribbon",
@@ -42,9 +54,13 @@ export const STUDIO_GALLERY_ITEMS: StudioGalleryItem[] = [
     title: "Detail Pita Sage",
     category: "seserahan",
     palette: "Bening · Sage · Champagne",
+    materials: "Akrilik bening sudut tipis, pita satin sage, aksen daun kering & kertas cotton",
+    tools: "Penyangga lipatan mukena & sajadah, alas kain tipis, pengikat transparan, label pasangan",
+    extraNote: "Fokus menonjolkan hantaran perlengkapan ibadah agar tetap tegak selama prosesi.",
     materialNote: "Aksen pita satin tipis agar isi hantaran tetap menjadi pusat perhatian.",
-    ctaLabel: "Lihat Hias dan Sewa Seserahan",
-    ctaHref: "/produk?kategori=seserahan",
+    filterKey: "ibadah",
+    ctaLabel: "Lihat Produk Perlengkapan Ibadah",
+    ctaHref: "/produk?kategori=seserahan&filter=ibadah",
   },
   {
     id: "teak-tray-rose",
@@ -53,9 +69,13 @@ export const STUDIO_GALLERY_ITEMS: StudioGalleryItem[] = [
     title: "Nampan Kayu Dusty Rose",
     category: "seserahan",
     palette: "Kayu Hangat · Dusty Rose",
+    materials: "Kayu jati muda pelindung matte, pita dusty rose, rangkaian kering lunaria",
+    tools: "Nampan kayu tepi tinggi, kain alas pelapis ivory, penyangga kotak perhiasan, kartu pesan",
+    extraNote: "Cocok untuk konsep rumah tangga hangat dengan palet warna tanah lembut.",
     materialNote: "Cocok untuk konsep rumah tangga hangat dengan sentuhan warna tanah lembut.",
-    ctaLabel: "Lihat Hias dan Sewa Seserahan",
-    ctaHref: "/produk?kategori=seserahan",
+    filterKey: "kayu",
+    ctaLabel: "Lihat Produk Nampan Kayu",
+    ctaHref: "/produk?kategori=seserahan&filter=kayu",
   },
   {
     id: "linen-three-boxes",
@@ -64,9 +84,13 @@ export const STUDIO_GALLERY_ITEMS: StudioGalleryItem[] = [
     title: "Komposisi Set Hantaran",
     category: "seserahan",
     palette: "Linen · Kayu · Putih",
+    materials: "Wadah kaca berbingkai tipis, kain linen tebal ivory, nampan kayu natural",
+    tools: "Set box kaca bertingkat, bantalan penopang skincare & sepatu, pin penata kain, tag nama",
+    extraNote: "Proporsi ketinggian bertingkat agar mudah difoto dan tertata saat serah terima.",
     materialNote: "Proporsi ketinggian bertingkat agar mudah difoto dan tertata saat serah terima.",
-    ctaLabel: "Lihat Hias dan Sewa Seserahan",
-    ctaHref: "/produk?kategori=seserahan",
+    filterKey: "kaca-linen",
+    ctaLabel: "Lihat Produk Kaca & Linen",
+    ctaHref: "/produk?kategori=seserahan&filter=kaca-linen",
   },
   {
     id: "invitation-device-preview",
@@ -75,9 +99,13 @@ export const STUDIO_GALLERY_ITEMS: StudioGalleryItem[] = [
     title: "Undangan Lintas Perangkat",
     category: "undangan_digital",
     palette: "Ivory · Charcoal · Sage",
+    materials: "Tipografi serif editorial, palet ivory & charcoal, ornamen daun zaitun SVG ringan",
+    tools: "Halaman responsif ponsel & desktop, peta Google Maps, RSVP online, buku ucapan, amplop digital",
+    extraNote: "Masa aktif hosting maksimal 1 tahun dengan revisi sesuai paket yang dipilih.",
     materialNote: "Tata letak web ringan untuk layar ponsel tamu maupun desktop keluarga.",
-    ctaLabel: "Buka Pratinjau Undangan",
-    ctaHref: "/undangan/tema-daun-zaitun-editorial",
+    filterKey: "editorial",
+    ctaLabel: "Lihat Produk Editorial & Zaitun",
+    ctaHref: "/produk?kategori=undangan-digital&filter=editorial",
   },
   {
     id: "cotton-wax-detail",
@@ -86,9 +114,13 @@ export const STUDIO_GALLERY_ITEMS: StudioGalleryItem[] = [
     title: "Nuansa Kertas Cotton",
     category: "undangan_digital",
     palette: "Krem Cotton · Olive",
+    materials: "Latar kertas cotton krem hangat, garis pembatas tipis, kontras teks mudah dibaca",
+    tools: "Jadwal akad & resepsi, tautan kalender, daftar nama tamu khusus, peta lokasi, galeri foto",
+    extraNote: "Tampilan tenang tanpa animasi berlebihan, nyaman dibuka tamu lintas usia.",
     materialNote: "Inspirasi tipografi serif editorial dan aksen botani halus pada tema digital.",
-    ctaLabel: "Lihat Undangan Digital",
-    ctaHref: "/produk?kategori=undangan-digital",
+    filterKey: "minimalis",
+    ctaLabel: "Lihat Produk Minimalis Cotton",
+    ctaHref: "/produk?kategori=undangan-digital&filter=minimalis",
   },
   {
     id: "bridal-meadow-mood",
@@ -97,23 +129,31 @@ export const STUDIO_GALLERY_ITEMS: StudioGalleryItem[] = [
     title: "Palet Taman Botanical",
     category: "undangan_digital",
     palette: "Putih · Hijau Daun · Krem",
+    materials: "Palet taman putih, hijau daun sage, sentuhan dusty rose & clay lembut",
+    tools: "Hitung mundur acara, kisah singkat pasangan, panduan dress code, RSVP, galeri prewedding",
+    extraNote: "Ideal untuk resepsi taman atau acara sore yang serasi dengan warna pita seserahan.",
     materialNote: "Referensi warna terang dan tenang untuk perpaduan seserahan dan undangan.",
-    ctaLabel: "Lihat Undangan Digital",
-    ctaHref: "/produk?kategori=undangan-digital",
+    filterKey: "botanical-rose",
+    ctaLabel: "Lihat Produk Dusty Rose & Taman",
+    ctaHref: "/produk?kategori=undangan-digital&filter=botanical-rose",
   },
 ];
 
 export function filterGalleryItems(
   category: GalleryCategory,
-  items: StudioGalleryItem[] = STUDIO_GALLERY_ITEMS
+  items: StudioGalleryItem[] = STUDIO_GALLERY_ITEMS,
+  filterKey?: string
 ): StudioGalleryItem[] {
-  if (category === "seserahan") {
-    return items.filter((item) => item.category === "seserahan");
-  }
-  if (category === "undangan-digital") {
-    return items.filter((item) => item.category === "undangan_digital");
-  }
-  return items;
+  const byCategory =
+    category === "seserahan"
+      ? items.filter((item) => item.category === "seserahan")
+      : category === "undangan-digital"
+        ? items.filter((item) => item.category === "undangan_digital")
+        : items;
+
+  const cleanFilter = (filterKey ?? "").trim().toLowerCase();
+  if (!cleanFilter) return byCategory;
+  return byCategory.filter((item) => item.filterKey === cleanFilter);
 }
 
 export interface ServiceComparisonSpec {

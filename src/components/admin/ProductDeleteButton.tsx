@@ -29,7 +29,7 @@ export function ProductDeleteButton({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="inline-flex min-h-[36px] items-center rounded-full border border-danger bg-paper px-3 text-xs font-medium text-danger-ink hover:bg-danger-bg"
+        className="inline-flex min-h-[36px] items-center rounded-full border border-danger/70 bg-danger-bg px-3 text-xs font-medium text-danger-ink transition-colors hover:border-danger hover:bg-danger-bg-hover"
       >
         Hapus
       </button>

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { AdminFilterControls } from "@/components/admin/AdminFilterControls";
 import {
   AdminOrdersTable,
   buildAdminOrderRowData,
@@ -166,54 +167,66 @@ export default async function AdminOrdersPage({
         </nav>
       </div>
 
-      <form
-        method="get"
-        action="/admin/pesanan"
-        className="grid grid-cols-1 gap-3 rounded-[18px] border border-border bg-paper p-4 sm:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1fr_auto] lg:items-end"
-      >
-        {tipe ? <input type="hidden" name="tipe" value={tipe} /> : null}
-        <div>
-          <label htmlFor="ord-q" className="mb-1 block text-xs font-medium text-charcoal">
-            Cari order / nama / email
-          </label>
-          <input
-            id="ord-q"
-            name="q"
-            type="search"
-            defaultValue={q}
-            placeholder="WA-... atau nama pembeli"
-            className="form-field"
-          />
-        </div>
-        <div>
-          <label htmlFor="ord-status" className="mb-1 block text-xs font-medium text-charcoal">
-            Status
-          </label>
-          <select id="ord-status" name="status" defaultValue={status} className="form-field">
-            <option value="">Semua status</option>
-            {(Object.keys(ORDER_STATUS_LABELS) as OrderStatus[]).map((key) => (
-              <option key={key} value={key}>
-                {getOrderStatusLabel(key, tipe || undefined)}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div>
-          <label htmlFor="ord-from" className="mb-1 block text-xs font-medium text-charcoal">
-            Dari tanggal
-          </label>
-          <input id="ord-from" name="from" type="date" defaultValue={from} className="form-field" />
-        </div>
-        <div>
-          <label htmlFor="ord-to" className="mb-1 block text-xs font-medium text-charcoal">
-            Sampai tanggal
-          </label>
-          <input id="ord-to" name="to" type="date" defaultValue={to} className="form-field" />
-        </div>
-        <button type="submit" className="button-primary">
-          Terapkan
-        </button>
-      </form>
+      <div className="space-y-2.5">
+        <AdminFilterControls
+          action="/admin/pesanan"
+          hiddenFields={tipe ? [{ name: "tipe", value: tipe }] : []}
+          searchLabel="Cari order / nama / email"
+          searchPlaceholder="WA-... atau nama pembeli"
+          searchValue={q}
+          popoverLabel="Filter pesanan"
+          activeCount={(status ? 1 : 0) + (from ? 1 : 0) + (to ? 1 : 0)}
+          resetHref={tipe ? `/admin/pesanan?tipe=${tipe}` : "/admin/pesanan"}
+          fields={[
+            {
+              name: "status",
+              label: "Status",
+              type: "select",
+              defaultValue: status,
+              options: [
+                { value: "", label: "Semua status" },
+                ...(Object.keys(ORDER_STATUS_LABELS) as OrderStatus[]).map((key) => ({
+                  value: key,
+                  label: getOrderStatusLabel(key, tipe || undefined),
+                })),
+              ],
+            },
+            {
+              name: "from",
+              label: "Dari tanggal",
+              type: "date",
+              defaultValue: from,
+            },
+            {
+              name: "to",
+              label: "Sampai tanggal",
+              type: "date",
+              defaultValue: to,
+            },
+          ]}
+        />
+
+        {status || from || to ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-border bg-ivory px-4 py-2 text-xs">
+            <p className="text-charcoal">
+              Filter aktif:
+              {status ? (
+                <strong className="ml-1 text-deep-sage">
+                  {getOrderStatusLabel(status as OrderStatus, tipe || undefined)}
+                </strong>
+              ) : null}
+              {from ? <span className="ml-1 text-muted">· sejak {from}</span> : null}
+              {to ? <span className="ml-1 text-muted">· sampai {to}</span> : null}
+            </p>
+            <Link
+              href={tipe ? `/admin/pesanan?tipe=${tipe}` : "/admin/pesanan"}
+              className="font-medium text-muted underline underline-offset-4 hover:text-charcoal"
+            >
+              Hapus filter
+            </Link>
+          </div>
+        ) : null}
+      </div>
 
       {rows.length === 0 ? (
         <EmptyState

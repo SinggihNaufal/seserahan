@@ -25,9 +25,10 @@ export function MobileDrawer({
   businessName,
   cartCount = 0,
 }: MobileDrawerProps) {
-  const [open, setOpen] = useState(false);
-  const dialogRef = useRef<HTMLDialogElement>(null);
   const pathname = usePathname();
+  const [openPath, setOpenPath] = useState<string | null>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const open = openPath === pathname;
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -39,6 +40,8 @@ export function MobileDrawer({
     }
   }, [open]);
 
+  const setOpen = (next: boolean) => setOpenPath(next ? pathname : null);
+
   return (
     <>
       <button
@@ -46,7 +49,7 @@ export function MobileDrawer({
         onClick={() => setOpen(true)}
         aria-expanded={open}
         aria-controls="mobile-nav-dialog"
-        className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-deep-sage/60 bg-paper px-3.5 text-[11px] font-medium tracking-[0.14em] text-deep-sage uppercase lg:hidden"
+        className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-button-secondary-border bg-button-secondary px-3.5 text-[11px] font-medium tracking-[0.14em] text-button-secondary-ink uppercase transition-colors hover:border-button-secondary-border-hover hover:bg-button-secondary-hover lg:hidden"
       >
         <Menu className="h-4 w-4" aria-hidden="true" />
         <span>Menu</span>
@@ -74,7 +77,7 @@ export function MobileDrawer({
               type="button"
               onClick={() => setOpen(false)}
               aria-label="Tutup menu"
-              className="flex h-11 w-11 items-center justify-center rounded-full border border-border text-charcoal hover:bg-surface-subtle"
+              className="flex h-11 w-11 items-center justify-center rounded-full border border-button-secondary-border bg-button-secondary text-button-secondary-ink transition-colors hover:border-button-secondary-border-hover hover:bg-button-secondary-hover"
             >
               <X className="h-5 w-5" aria-hidden="true" />
             </button>
@@ -143,7 +146,12 @@ export function MobileDrawer({
               <Link
                 href="/keranjang"
                 onClick={() => setOpen(false)}
-                className="flex min-h-[48px] items-center justify-between rounded-xl px-4 text-base font-medium text-charcoal hover:bg-surface-subtle"
+                aria-current={pathname.startsWith("/keranjang") ? "page" : undefined}
+                className={`flex min-h-[48px] items-center justify-between rounded-xl px-4 text-base font-medium ${
+                  pathname.startsWith("/keranjang")
+                    ? "bg-surface-subtle text-deep-sage"
+                    : "text-charcoal hover:bg-surface-subtle"
+                }`}
               >
                 <span>Keranjang</span>
                 {cartCount > 0 ? (

@@ -1,5 +1,11 @@
 import "server-only";
 import { unstable_cache } from "next/cache";
+import { getPublicCatalogFilters } from "@/lib/data/filters";
+import {
+  matchesCatalogFilter,
+  parseProductDescription,
+  resolveCatalogFilter,
+} from "@/lib/domain/catalogFilters";
 import { MAX_PRODUCT_IMAGES } from "@/lib/domain/orders";
 import type { CatalogSuggestion } from "@/lib/domain/search";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
@@ -17,15 +23,6 @@ function sortProductImages<T extends ProductWithRelations>(rows: T[]): T[] {
           .slice(0, MAX_PRODUCT_IMAGES)
       : [],
   }));
-}
-
-export interface CatalogQueryParams {
-  categorySlug: string;
-  productType: ProductType;
-  q?: string;
-  sort?: string;
-  page?: number;
-  pageSize?: number;
 }
 
 export interface CatalogQueryResult {
@@ -82,153 +79,26 @@ export async function getFeaturedProducts(limit = 6): Promise<{
   }
 }
 
-const fetchCatalogProductsCached = unstable_cache(
-  async (
-    categorySlug: string,
-    productType: ProductType,
-    q: string,
-    sort: string,
-    page: number,
-    pageSize: number
-  ): Promise<{
-    category: Category | null;
-    products: ProductWithRelations[];
-    totalCount: number;
-  }> => {
-    const supabase = createPublicClient();
-
-    const { data: category } = await supabase
-      .from("categories")
-      .select("*")
-      .eq("slug", categorySlug)
-      .eq("is_active", true)
-      .maybeSingle();
-
-    let query = supabase
-      .from("products")
-      .select(
-        "*, category:categories(*), images:product_images(id, product_id, image_url, alt_text, sort_order)",
-        { count: "exact" }
-      )
-      .eq("is_active", true)
-      .eq("product_type", productType);
-
-    if (category?.id) {
-      query = query.eq("category_id", category.id);
-    }
-
-    const searchTerm = q.trim();
-    if (searchTerm) {
-      const escaped = searchTerm.replace(/[%_,]/g, "");
-      if (escaped) {
-        query = query.or(`name.ilike.%${escaped}%,short_description.ilike.%${escaped}%`);
-      }
-    }
-
-    switch (sort) {
-      case "price_asc":
-        query = query.order("base_price", { ascending: true });
-        break;
-      case "price_desc":
-        query = query.order("base_price", { ascending: false });
-        break;
-      default:
-        query = query.order("created_at", { ascending: false });
-        break;
-    }
-
-    const from = (page - 1) * pageSize;
-    const to = from + pageSize - 1;
-    const { data, count, error } = await query.range(from, to);
-
-    if (error) {
-      throw new Error(error.message);
-    }
-
-    return {
-      category: (category as Category | null) ?? null,
-      products: sortProductImages((data ?? []) as ProductWithRelations[]),
-      totalCount: count ?? 0,
-    };
-  },
-  ["catalog-products-by-category"],
-  { revalidate: CATALOG_REVALIDATE_SECONDS, tags: ["catalog"] }
-);
-
-export async function getCatalogProducts(params: CatalogQueryParams): Promise<CatalogQueryResult> {
-  const pageSize = params.pageSize ?? 9;
-  const page = Math.max(1, Number.isFinite(params.page) ? Number(params.page) : 1);
-
-  if (!isSupabaseConfigured()) {
-    return {
-      configured: false,
-      error: null,
-      category: null,
-      products: [],
-      totalCount: 0,
-      page: 1,
-      totalPages: 1,
-    };
-  }
-
-  try {
-    const result = await fetchCatalogProductsCached(
-      params.categorySlug,
-      params.productType,
-      params.q?.trim() ?? "",
-      params.sort ?? "newest",
-      page,
-      pageSize
-    );
-
-    return {
-      configured: true,
-      error: null,
-      category: result.category,
-      products: result.products,
-      totalCount: result.totalCount,
-      page,
-      totalPages: Math.max(1, Math.ceil(result.totalCount / pageSize)),
-    };
-  } catch {
-    return {
-      configured: true,
-      error: "Daftar produk belum dapat dimuat. Silakan coba kembali beberapa saat lagi.",
-      category: null,
-      products: [],
-      totalCount: 0,
-      page,
-      totalPages: 1,
-    };
-  }
-}
-
 export interface UnifiedCatalogParams {
   categoryFilter?: "semua" | "seserahan" | "undangan-digital";
+  subFilter?: string;
   q?: string;
   sort?: string;
   page?: number;
   pageSize?: number;
 }
 
-const fetchUnifiedCatalogCached = unstable_cache(
+const fetchUnifiedCatalogRowsCached = unstable_cache(
   async (
     filter: "semua" | "seserahan" | "undangan-digital",
-    q: string,
-    sort: string,
-    page: number,
-    pageSize: number
-  ): Promise<{
-    products: ProductWithRelations[];
-    totalCount: number;
-  }> => {
+    sort: string
+  ): Promise<ProductWithRelations[]> => {
     const supabase = createPublicClient();
 
     let query = supabase
       .from("products")
       .select(
-        "*, category:categories(*), images:product_images(id, product_id, image_url, alt_text, sort_order)",
-        { count: "exact" }
+        "*, category:categories(*), images:product_images(id, product_id, image_url, alt_text, sort_order)"
       )
       .eq("is_active", true);
 
@@ -236,14 +106,6 @@ const fetchUnifiedCatalogCached = unstable_cache(
       query = query.eq("product_type", "seserahan");
     } else if (filter === "undangan-digital") {
       query = query.eq("product_type", "undangan_digital");
-    }
-
-    const searchTerm = q.trim();
-    if (searchTerm) {
-      const escaped = searchTerm.replace(/[%_,]/g, "");
-      if (escaped) {
-        query = query.or(`name.ilike.%${escaped}%,short_description.ilike.%${escaped}%`);
-      }
     }
 
     switch (sort) {
@@ -260,20 +122,15 @@ const fetchUnifiedCatalogCached = unstable_cache(
         break;
     }
 
-    const from = (page - 1) * pageSize;
-    const to = from + pageSize - 1;
-    const { data, count, error } = await query.range(from, to);
+    const { data, error } = await query;
 
     if (error) {
       throw new Error(error.message);
     }
 
-    return {
-      products: sortProductImages((data ?? []) as ProductWithRelations[]),
-      totalCount: count ?? 0,
-    };
+    return sortProductImages((data ?? []) as ProductWithRelations[]);
   },
-  ["catalog-unified-products"],
+  ["catalog-unified-products-raw"],
   { revalidate: CATALOG_REVALIDATE_SECONDS, tags: ["catalog"] }
 );
 
@@ -281,8 +138,12 @@ export async function getUnifiedCatalogProducts(
   params: UnifiedCatalogParams
 ): Promise<CatalogQueryResult> {
   const pageSize = params.pageSize ?? 9;
-  const page = Math.max(1, Number.isFinite(params.page) ? Number(params.page) : 1);
+  const requestedPage = Math.max(
+    1,
+    Number.isFinite(params.page) ? Math.floor(Number(params.page)) : 1
+  );
   const filter = params.categoryFilter ?? "semua";
+  const subFilter = params.subFilter?.trim() ?? "";
 
   if (!isSupabaseConfigured()) {
     return {
@@ -297,22 +158,47 @@ export async function getUnifiedCatalogProducts(
   }
 
   try {
-    const result = await fetchUnifiedCatalogCached(
-      filter,
-      params.q?.trim() ?? "",
-      params.sort ?? "newest",
-      page,
-      pageSize
-    );
+    const [rawProducts, activeFilters] = await Promise.all([
+      fetchUnifiedCatalogRowsCached(filter, params.sort ?? "newest"),
+      getPublicCatalogFilters(),
+    ]);
+
+    const activeSubFilter = resolveCatalogFilter(filter, subFilter, activeFilters);
+    let filtered = rawProducts;
+
+    if (filter === "semua" && activeSubFilter) {
+      filtered = filtered.filter((prod) => prod.product_type === activeSubFilter.category);
+    }
+
+    if (activeSubFilter) {
+      filtered = filtered.filter((prod) =>
+        matchesCatalogFilter(prod, activeSubFilter.key, activeFilters)
+      );
+    }
+
+    const searchTerm = (params.q ?? "").trim().toLowerCase();
+    if (searchTerm) {
+      filtered = filtered.filter((prod) => {
+        const cleanDesc = parseProductDescription(prod.description).cleanDescription;
+        const hay = `${prod.name} ${prod.slug} ${prod.short_description} ${cleanDesc}`.toLowerCase();
+        return hay.includes(searchTerm);
+      });
+    }
+
+    const totalCount = filtered.length;
+    const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+    const page = Math.min(requestedPage, totalPages);
+    const from = (page - 1) * pageSize;
+    const sliced = filtered.slice(from, from + pageSize);
 
     return {
       configured: true,
       error: null,
       category: null,
-      products: result.products,
-      totalCount: result.totalCount,
+      products: sliced,
+      totalCount,
       page,
-      totalPages: Math.max(1, Math.ceil(result.totalCount / pageSize)),
+      totalPages,
     };
   } catch {
     return {
@@ -321,7 +207,7 @@ export async function getUnifiedCatalogProducts(
       category: null,
       products: [],
       totalCount: 0,
-      page,
+      page: requestedPage,
       totalPages: 1,
     };
   }
