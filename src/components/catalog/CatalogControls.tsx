@@ -178,7 +178,7 @@ export function CatalogControls({
                 setActiveIndex(-1);
               }
             }}
-            placeholder="Ketik nama paket atau tema..."
+            placeholder="Cari paket..."
             className={`form-field pl-11 ${query ? "pr-11" : "pr-3"}`}
           />
           {query ? (

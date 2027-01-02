@@ -91,7 +91,7 @@ export function ProductCard({
             <Link
               key={opt.key}
               href={buildFilteredCatalogHref(product.product_type, opt.key, catalogFilters)}
-              className="rounded-full border border-border bg-ivory px-2 py-0.5 text-[9px] font-medium text-deep-sage transition-colors hover:border-deep-sage sm:text-[10px]"
+              className="inline-flex min-h-[28px] items-center rounded-full border border-border bg-ivory px-2.5 py-1 text-[10px] font-medium text-deep-sage transition-colors hover:border-deep-sage"
             >
               {opt.label}
             </Link>

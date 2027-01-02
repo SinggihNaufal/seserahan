@@ -22,15 +22,20 @@ interface CheckoutValues {
   shippingAddress: string;
   groomName: string;
   groomParents: string;
+  groomInstagram: string;
   brideName: string;
   brideParents: string;
+  brideInstagram: string;
   akadDate: string;
   akadTime: string;
   resepsiDate: string;
   resepsiTime: string;
-  eventAddress: string;
-  mapsUrl: string;
+  akadAddress: string;
+  akadMapsUrl: string;
+  resepsiAddress: string;
+  resepsiMapsUrl: string;
   loveStory: string;
+  giftBankName: string;
   giftInfo: string;
   customerNote: string;
   agreeTerms: boolean;
@@ -89,15 +94,20 @@ export function CartCheckoutForm({
     shippingAddress: "",
     groomName: "",
     groomParents: "",
+    groomInstagram: "",
     brideName: "",
     brideParents: "",
+    brideInstagram: "",
     akadDate: "",
     akadTime: "",
     resepsiDate: "",
     resepsiTime: "",
-    eventAddress: "",
-    mapsUrl: "",
+    akadAddress: "",
+    akadMapsUrl: "",
+    resepsiAddress: "",
+    resepsiMapsUrl: "",
     loveStory: "",
+    giftBankName: "",
     giftInfo: "",
     customerNote: "",
     agreeTerms: false,
@@ -107,6 +117,7 @@ export function CartCheckoutForm({
   const [localMessage, setLocalMessage] = useState<string | null>(null);
   const [dismissedServerErrors, setDismissedServerErrors] = useState<Record<string, boolean>>({});
   const [optionalOpen, setOptionalOpen] = useState(false);
+  const [sameLocation, setSameLocation] = useState(false);
 
   function updateField<K extends keyof CheckoutValues>(key: K, value: CheckoutValues[K]) {
     setValues((prev) => ({ ...prev, [key]: value }));
@@ -117,6 +128,56 @@ export function CartCheckoutForm({
       return next;
     });
     setDismissedServerErrors((prev) => (prev[key] ? prev : { ...prev, [key]: true }));
+  }
+
+  function handleSameLocationToggle(checked: boolean) {
+    setSameLocation(checked);
+    if (!checked) return;
+    setValues((prev) => ({
+      ...prev,
+      resepsiAddress: prev.akadAddress,
+      resepsiMapsUrl: prev.akadMapsUrl,
+    }));
+    setLocalFieldErrors((prev) => {
+      if (!("resepsiAddress" in prev) && !("resepsiMapsUrl" in prev)) return prev;
+      const next = { ...prev };
+      delete next.resepsiAddress;
+      delete next.resepsiMapsUrl;
+      return next;
+    });
+    setDismissedServerErrors((prev) =>
+      prev.resepsiAddress && prev.resepsiMapsUrl
+        ? prev
+        : { ...prev, resepsiAddress: true, resepsiMapsUrl: true }
+    );
+  }
+
+  function updateAkadLocationField(field: "akadAddress" | "akadMapsUrl", value: string) {
+    const mirrorField = field === "akadAddress" ? "resepsiAddress" : "resepsiMapsUrl";
+    setValues((prev) =>
+      sameLocation ? { ...prev, [field]: value, [mirrorField]: value } : { ...prev, [field]: value }
+    );
+    setLocalFieldErrors((prev) => {
+      if (!(field in prev) && !(sameLocation && mirrorField in prev)) return prev;
+      const next = { ...prev };
+      delete next[field];
+      if (sameLocation) delete next[mirrorField];
+      return next;
+    });
+    setDismissedServerErrors((prev) => {
+      if (prev[field] && (!sameLocation || prev[mirrorField])) return prev;
+      return sameLocation
+        ? { ...prev, [field]: true, [mirrorField]: true }
+        : { ...prev, [field]: true };
+    });
+  }
+
+  function updateResepsiLocationField(
+    field: "resepsiAddress" | "resepsiMapsUrl",
+    value: string
+  ) {
+    if (sameLocation) setSameLocation(false);
+    updateField(field, value);
   }
 
   function getFieldError(field: keyof CheckoutValues): string | undefined {
@@ -178,15 +239,20 @@ export function CartCheckoutForm({
     fd.set("shippingAddress", values.shippingAddress);
     fd.set("groomName", values.groomName);
     fd.set("groomParents", values.groomParents);
+    fd.set("groomInstagram", values.groomInstagram);
     fd.set("brideName", values.brideName);
     fd.set("brideParents", values.brideParents);
+    fd.set("brideInstagram", values.brideInstagram);
     fd.set("akadDate", values.akadDate);
     fd.set("akadTime", values.akadTime);
     fd.set("resepsiDate", values.resepsiDate);
     fd.set("resepsiTime", values.resepsiTime);
-    fd.set("eventAddress", values.eventAddress);
-    fd.set("mapsUrl", values.mapsUrl);
+    fd.set("akadAddress", values.akadAddress);
+    fd.set("akadMapsUrl", values.akadMapsUrl);
+    fd.set("resepsiAddress", values.resepsiAddress);
+    fd.set("resepsiMapsUrl", values.resepsiMapsUrl);
     fd.set("loveStory", values.loveStory);
+    fd.set("giftBankName", values.giftBankName);
     fd.set("giftInfo", values.giftInfo);
     fd.set("customerNote", values.customerNote);
     if (values.agreeTerms) {
@@ -210,6 +276,10 @@ export function CartCheckoutForm({
 
   const returnDatePreview = formatDatePreview(values.returnDate);
   const akadDatePreview = formatDatePreview(values.akadDate);
+  const resepsiDatePreview = formatDatePreview(values.resepsiDate);
+  const resepsiBeforeAkad = Boolean(
+    values.akadDate && values.resepsiDate && values.resepsiDate < values.akadDate
+  );
   const isPending = pending || isSubmitting;
 
   const customerNameError = getFieldError("customerName");
@@ -218,22 +288,23 @@ export function CartCheckoutForm({
   const returnDateError = getFieldError("returnDate");
   const shippingAddressError = getFieldError("shippingAddress");
   const groomNameError = getFieldError("groomName");
+  const groomParentsError = getFieldError("groomParents");
   const brideNameError = getFieldError("brideName");
+  const brideParentsError = getFieldError("brideParents");
   const akadDateError = getFieldError("akadDate");
+  const akadTimeError = getFieldError("akadTime");
   const resepsiDateError = getFieldError("resepsiDate");
-  const eventAddressError = getFieldError("eventAddress");
-  const mapsUrlError = getFieldError("mapsUrl");
+  const resepsiTimeError = getFieldError("resepsiTime");
+  const akadAddressError = getFieldError("akadAddress");
+  const akadMapsUrlError = getFieldError("akadMapsUrl");
+  const resepsiAddressError = getFieldError("resepsiAddress");
+  const resepsiMapsUrlError = getFieldError("resepsiMapsUrl");
   const agreeTermsError = getFieldError("agreeTerms");
 
-  const showOptional = optionalOpen || Boolean(resepsiDateError);
-  const filledOptionalCount = [
-    values.groomParents,
-    values.brideParents,
-    values.resepsiDate,
-    values.resepsiTime,
-    values.loveStory,
-    values.giftInfo,
-  ].filter((v) => v.trim().length > 0).length;
+  const showOptional = optionalOpen;
+  const filledOptionalCount = [values.loveStory, values.giftBankName || values.giftInfo].filter(
+    (v) => v.trim().length > 0
+  ).length;
   const digitalSectionNumber = summary.hasSeserahan ? "03" : "02";
 
   return (
@@ -337,7 +408,7 @@ export function CartCheckoutForm({
                 <span className="mr-1.5 font-sans text-xs font-semibold tracking-[0.14em] text-clay">
                   02
                 </span>
-                Jadwal Hias &amp; Sewa Seserahan
+                Jadwal Hias dan Sewa Seserahan
               </h2>
               <p className="mt-0.5 text-sm text-muted">
                 Tim Serah.in datang menghias langsung di lokasi Anda.
@@ -441,7 +512,7 @@ export function CartCheckoutForm({
         ) : null}
 
         {summary.hasDigital ? (
-          <section className="space-y-3.5 border-t border-border pt-5">
+          <section className="space-y-5 border-t border-border pt-5">
             <div>
               <h2 className="editorial-heading text-2xl">
                 <span className="mr-1.5 font-sans text-xs font-semibold tracking-[0.14em] text-clay">
@@ -455,129 +526,366 @@ export function CartCheckoutForm({
               </p>
             </div>
 
-            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-              <div>
-                <label htmlFor="groomName" className="mb-1 block text-sm font-medium text-charcoal">
-                  Mempelai pria *
-                </label>
-                <input
-                  id="groomName"
-                  name="groomName"
-                  type="text"
-                  value={values.groomName}
-                  onChange={(e) => updateField("groomName", e.target.value)}
-                  placeholder="Nama lengkap mempelai pria"
-                  aria-invalid={Boolean(groomNameError)}
-                  className={`form-field ${groomNameError ? "border-danger" : ""}`}
-                  required
-                />
-                {groomNameError ? (
-                  <p className="mt-1 text-xs text-danger-ink">{groomNameError}</p>
-                ) : null}
-              </div>
+            <div className="space-y-3">
+              <h3 className="text-[11px] font-semibold tracking-[0.12em] text-deep-sage uppercase">
+                Data Mempelai
+              </h3>
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="groomName" className="mb-1 block text-sm font-medium text-charcoal">
+                    Mempelai pria *
+                  </label>
+                  <input
+                    id="groomName"
+                    name="groomName"
+                    type="text"
+                    value={values.groomName}
+                    onChange={(e) => updateField("groomName", e.target.value)}
+                    placeholder="Nama lengkap mempelai pria"
+                    aria-invalid={Boolean(groomNameError)}
+                    className={`form-field ${groomNameError ? "border-danger" : ""}`}
+                    required
+                  />
+                  {groomNameError ? (
+                    <p className="mt-1 text-xs text-danger-ink">{groomNameError}</p>
+                  ) : null}
+                </div>
 
-              <div>
-                <label htmlFor="brideName" className="mb-1 block text-sm font-medium text-charcoal">
-                  Mempelai wanita *
-                </label>
-                <input
-                  id="brideName"
-                  name="brideName"
-                  type="text"
-                  value={values.brideName}
-                  onChange={(e) => updateField("brideName", e.target.value)}
-                  placeholder="Nama lengkap mempelai wanita"
-                  aria-invalid={Boolean(brideNameError)}
-                  className={`form-field ${brideNameError ? "border-danger" : ""}`}
-                  required
-                />
-                {brideNameError ? (
-                  <p className="mt-1 text-xs text-danger-ink">{brideNameError}</p>
-                ) : null}
+                <div>
+                  <label htmlFor="brideName" className="mb-1 block text-sm font-medium text-charcoal">
+                    Mempelai wanita *
+                  </label>
+                  <input
+                    id="brideName"
+                    name="brideName"
+                    type="text"
+                    value={values.brideName}
+                    onChange={(e) => updateField("brideName", e.target.value)}
+                    placeholder="Nama lengkap mempelai wanita"
+                    aria-invalid={Boolean(brideNameError)}
+                    className={`form-field ${brideNameError ? "border-danger" : ""}`}
+                    required
+                  />
+                  {brideNameError ? (
+                    <p className="mt-1 text-xs text-danger-ink">{brideNameError}</p>
+                  ) : null}
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="groomParents"
+                    className="mb-1 block text-sm font-medium text-charcoal"
+                  >
+                    Nama orang tua pria *
+                  </label>
+                  <input
+                    id="groomParents"
+                    name="groomParents"
+                    type="text"
+                    value={values.groomParents}
+                    onChange={(e) => updateField("groomParents", e.target.value)}
+                    placeholder="Putra dari Bapak ... & Ibu ..."
+                    aria-invalid={Boolean(groomParentsError)}
+                    className={`form-field ${groomParentsError ? "border-danger" : ""}`}
+                    required
+                  />
+                  {groomParentsError ? (
+                    <p className="mt-1 text-xs text-danger-ink">{groomParentsError}</p>
+                  ) : null}
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="brideParents"
+                    className="mb-1 block text-sm font-medium text-charcoal"
+                  >
+                    Nama orang tua wanita *
+                  </label>
+                  <input
+                    id="brideParents"
+                    name="brideParents"
+                    type="text"
+                    value={values.brideParents}
+                    onChange={(e) => updateField("brideParents", e.target.value)}
+                    placeholder="Putri dari Bapak ... & Ibu ..."
+                    aria-invalid={Boolean(brideParentsError)}
+                    className={`form-field ${brideParentsError ? "border-danger" : ""}`}
+                    required
+                  />
+                  {brideParentsError ? (
+                    <p className="mt-1 text-xs text-danger-ink">{brideParentsError}</p>
+                  ) : null}
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="groomInstagram"
+                    className="mb-1 block text-sm font-medium text-charcoal"
+                  >
+                    Instagram mempelai pria{" "}
+                    <span className="font-normal text-muted">(opsional)</span>
+                  </label>
+                  <input
+                    id="groomInstagram"
+                    name="groomInstagram"
+                    type="text"
+                    value={values.groomInstagram}
+                    onChange={(e) => updateField("groomInstagram", e.target.value)}
+                    placeholder="Contoh: @rafipratama"
+                    maxLength={100}
+                    className="form-field"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="brideInstagram"
+                    className="mb-1 block text-sm font-medium text-charcoal"
+                  >
+                    Instagram mempelai wanita{" "}
+                    <span className="font-normal text-muted">(opsional)</span>
+                  </label>
+                  <input
+                    id="brideInstagram"
+                    name="brideInstagram"
+                    type="text"
+                    value={values.brideInstagram}
+                    onChange={(e) => updateField("brideInstagram", e.target.value)}
+                    placeholder="Contoh: @nadiaputri"
+                    maxLength={100}
+                    className="form-field"
+                  />
+                </div>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-3.5 md:grid-cols-3">
-              <div>
-                <label htmlFor="akadDate" className="mb-1 block text-sm font-medium text-charcoal">
-                  Tanggal akad / menikah *
-                </label>
-                <input
-                  id="akadDate"
-                  name="akadDate"
-                  type="date"
-                  min="2020-01-01"
-                  max="2099-12-31"
-                  value={values.akadDate}
-                  onChange={(e) => updateField("akadDate", e.target.value)}
-                  aria-invalid={Boolean(akadDateError)}
-                  className={`form-field ${akadDateError ? "border-danger" : ""}`}
-                  required
-                />
-                {akadDateError ? (
-                  <p className="mt-1 text-xs text-danger-ink">{akadDateError}</p>
-                ) : akadDatePreview ? (
-                  <p className="mt-1 text-xs text-deep-sage">Terpilih: {akadDatePreview}</p>
-                ) : (
-                  <p className="mt-1 text-xs text-muted">Format kalender / 4 digit tahun.</p>
-                )}
-              </div>
+            <div className="space-y-3 border-t border-border pt-4">
+              <h3 className="text-[11px] font-semibold tracking-[0.12em] text-deep-sage uppercase">
+                Jadwal Acara
+              </h3>
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="akadDate" className="mb-1 block text-sm font-medium text-charcoal">
+                    Tanggal akad nikah *
+                  </label>
+                  <input
+                    id="akadDate"
+                    name="akadDate"
+                    type="date"
+                    min="2020-01-01"
+                    max="2099-12-31"
+                    value={values.akadDate}
+                    onChange={(e) => updateField("akadDate", e.target.value)}
+                    aria-invalid={Boolean(akadDateError)}
+                    className={`form-field ${akadDateError ? "border-danger" : ""}`}
+                    required
+                  />
+                  {akadDateError ? (
+                    <p className="mt-1 text-xs text-danger-ink">{akadDateError}</p>
+                  ) : akadDatePreview ? (
+                    <p className="mt-1 text-xs text-deep-sage">Terpilih: {akadDatePreview}</p>
+                  ) : (
+                    <p className="mt-1 text-xs text-muted">Format kalender / 4 digit tahun.</p>
+                  )}
+                </div>
 
-              <div>
-                <label htmlFor="akadTime" className="mb-1 block text-sm font-medium text-charcoal">
-                  Jam akad <span className="font-normal text-muted">(opsional)</span>
-                </label>
-                <input
-                  id="akadTime"
-                  name="akadTime"
-                  type="text"
-                  value={values.akadTime}
-                  onChange={(e) => updateField("akadTime", e.target.value)}
-                  placeholder="08.00 - 10.00 WIB"
-                  className="form-field"
-                />
-              </div>
+                <div>
+                  <label htmlFor="akadTime" className="mb-1 block text-sm font-medium text-charcoal">
+                    Jam akad nikah *
+                  </label>
+                  <input
+                    id="akadTime"
+                    name="akadTime"
+                    type="text"
+                    value={values.akadTime}
+                    onChange={(e) => updateField("akadTime", e.target.value)}
+                    placeholder="Contoh: 08.00 - 10.00 WIB"
+                    aria-invalid={Boolean(akadTimeError)}
+                    className={`form-field ${akadTimeError ? "border-danger" : ""}`}
+                    required
+                  />
+                  {akadTimeError ? (
+                    <p className="mt-1 text-xs text-danger-ink">{akadTimeError}</p>
+                  ) : null}
+                </div>
 
-              <div>
-                <label htmlFor="mapsUrl" className="mb-1 block text-sm font-medium text-charcoal">
-                  Tautan Google Maps *
-                </label>
-                <input
-                  id="mapsUrl"
-                  name="mapsUrl"
-                  type="url"
-                  inputMode="url"
-                  value={values.mapsUrl}
-                  onChange={(e) => updateField("mapsUrl", e.target.value)}
-                  placeholder="https://maps.app.goo.gl/..."
-                  aria-invalid={Boolean(mapsUrlError)}
-                  className={`form-field ${mapsUrlError ? "border-danger" : ""}`}
-                  required
-                />
-                {mapsUrlError ? (
-                  <p className="mt-1 text-xs text-danger-ink">{mapsUrlError}</p>
-                ) : null}
+                <div>
+                  <label
+                    htmlFor="resepsiDate"
+                    className="mb-1 block text-sm font-medium text-charcoal"
+                  >
+                    Tanggal resepsi pernikahan *
+                  </label>
+                  <input
+                    id="resepsiDate"
+                    name="resepsiDate"
+                    type="date"
+                    min="2020-01-01"
+                    max="2099-12-31"
+                    value={values.resepsiDate}
+                    onChange={(e) => updateField("resepsiDate", e.target.value)}
+                    aria-invalid={Boolean(resepsiDateError)}
+                    className={`form-field ${resepsiDateError ? "border-danger" : ""}`}
+                    required
+                  />
+                  {resepsiDateError ? (
+                    <p className="mt-1 text-xs text-danger-ink">{resepsiDateError}</p>
+                  ) : resepsiBeforeAkad ? (
+                    <p className="mt-1 text-xs text-warning-ink">
+                      Periksa kembali: tanggal resepsi lebih awal dari tanggal akad nikah.
+                    </p>
+                  ) : resepsiDatePreview ? (
+                    <p className="mt-1 text-xs text-deep-sage">Terpilih: {resepsiDatePreview}</p>
+                  ) : (
+                    <p className="mt-1 text-xs text-muted">Format kalender / 4 digit tahun.</p>
+                  )}
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="resepsiTime"
+                    className="mb-1 block text-sm font-medium text-charcoal"
+                  >
+                    Jam resepsi pernikahan *
+                  </label>
+                  <input
+                    id="resepsiTime"
+                    name="resepsiTime"
+                    type="text"
+                    value={values.resepsiTime}
+                    onChange={(e) => updateField("resepsiTime", e.target.value)}
+                    placeholder="Contoh: 11.00 - 14.00 WIB"
+                    aria-invalid={Boolean(resepsiTimeError)}
+                    className={`form-field ${resepsiTimeError ? "border-danger" : ""}`}
+                    required
+                  />
+                  {resepsiTimeError ? (
+                    <p className="mt-1 text-xs text-danger-ink">{resepsiTimeError}</p>
+                  ) : null}
+                </div>
               </div>
             </div>
 
-            <div>
-              <label htmlFor="eventAddress" className="mb-1 block text-sm font-medium text-charcoal">
-                Alamat lengkap lokasi acara *
-              </label>
-              <textarea
-                id="eventAddress"
-                name="eventAddress"
-                rows={2}
-                value={values.eventAddress}
-                onChange={(e) => updateField("eventAddress", e.target.value)}
-                placeholder="Nama gedung/rumah, jalan, kelurahan, kecamatan, kota"
-                aria-invalid={Boolean(eventAddressError)}
-                className={`form-field ${eventAddressError ? "border-danger" : ""}`}
-                required
-              />
-              {eventAddressError ? (
-                <p className="mt-1 text-xs text-danger-ink">{eventAddressError}</p>
-              ) : null}
+            <div className="space-y-3 border-t border-border pt-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-[11px] font-semibold tracking-[0.12em] text-deep-sage uppercase">
+                  Lokasi Acara
+                </h3>
+                <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 text-xs font-medium text-charcoal select-none sm:min-h-[36px]">
+                  <input
+                    type="checkbox"
+                    checked={sameLocation}
+                    onChange={(e) => handleSameLocationToggle(e.target.checked)}
+                    className="h-4 w-4 rounded border-border accent-deep-sage"
+                  />
+                  Lokasi resepsi sama dengan lokasi akad
+                </label>
+              </div>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="space-y-3 rounded-[10px] border border-border/80 bg-ivory/40 p-3.5">
+                  <p className="text-xs font-semibold text-charcoal">Akad Nikah</p>
+                  <div>
+                    <label
+                      htmlFor="akadAddress"
+                      className="mb-1 block text-sm font-medium text-charcoal"
+                    >
+                      Alamat lokasi akad nikah *
+                    </label>
+                    <textarea
+                      id="akadAddress"
+                      name="akadAddress"
+                      rows={2}
+                      value={values.akadAddress}
+                      onChange={(e) => updateAkadLocationField("akadAddress", e.target.value)}
+                      placeholder="Nama masjid/gedung/rumah, jalan, kecamatan, kota"
+                      aria-invalid={Boolean(akadAddressError)}
+                      className={`form-field ${akadAddressError ? "border-danger" : ""}`}
+                      required
+                    />
+                    {akadAddressError ? (
+                      <p className="mt-1 text-xs text-danger-ink">{akadAddressError}</p>
+                    ) : null}
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="akadMapsUrl"
+                      className="mb-1 block text-sm font-medium text-charcoal"
+                    >
+                      Tautan Google Maps akad nikah *
+                    </label>
+                    <input
+                      id="akadMapsUrl"
+                      name="akadMapsUrl"
+                      type="url"
+                      inputMode="url"
+                      value={values.akadMapsUrl}
+                      onChange={(e) => updateAkadLocationField("akadMapsUrl", e.target.value)}
+                      placeholder="https://maps.app.goo.gl/..."
+                      aria-invalid={Boolean(akadMapsUrlError)}
+                      className={`form-field ${akadMapsUrlError ? "border-danger" : ""}`}
+                      required
+                    />
+                    {akadMapsUrlError ? (
+                      <p className="mt-1 text-xs text-danger-ink">{akadMapsUrlError}</p>
+                    ) : null}
+                  </div>
+                </div>
+
+                <div className="space-y-3 rounded-[10px] border border-border/80 bg-ivory/40 p-3.5">
+                  <p className="text-xs font-semibold text-charcoal">Resepsi Pernikahan</p>
+                  <div>
+                    <label
+                      htmlFor="resepsiAddress"
+                      className="mb-1 block text-sm font-medium text-charcoal"
+                    >
+                      Alamat lokasi resepsi pernikahan *
+                    </label>
+                    <textarea
+                      id="resepsiAddress"
+                      name="resepsiAddress"
+                      rows={2}
+                      value={values.resepsiAddress}
+                      onChange={(e) =>
+                        updateResepsiLocationField("resepsiAddress", e.target.value)
+                      }
+                      placeholder="Nama gedung/hotel/rumah, jalan, kecamatan, kota"
+                      aria-invalid={Boolean(resepsiAddressError)}
+                      className={`form-field ${resepsiAddressError ? "border-danger" : ""}`}
+                      required
+                    />
+                    {resepsiAddressError ? (
+                      <p className="mt-1 text-xs text-danger-ink">{resepsiAddressError}</p>
+                    ) : null}
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="resepsiMapsUrl"
+                      className="mb-1 block text-sm font-medium text-charcoal"
+                    >
+                      Tautan Google Maps resepsi pernikahan *
+                    </label>
+                    <input
+                      id="resepsiMapsUrl"
+                      name="resepsiMapsUrl"
+                      type="url"
+                      inputMode="url"
+                      value={values.resepsiMapsUrl}
+                      onChange={(e) =>
+                        updateResepsiLocationField("resepsiMapsUrl", e.target.value)
+                      }
+                      placeholder="https://maps.app.goo.gl/..."
+                      aria-invalid={Boolean(resepsiMapsUrlError)}
+                      className={`form-field ${resepsiMapsUrlError ? "border-danger" : ""}`}
+                      required
+                    />
+                    {resepsiMapsUrlError ? (
+                      <p className="mt-1 text-xs text-danger-ink">{resepsiMapsUrlError}</p>
+                    ) : null}
+                  </div>
+                </div>
+              </div>
             </div>
 
             <div className="rounded-[10px] border border-border bg-ivory/70 px-4 py-3">
@@ -593,7 +901,7 @@ export function CartCheckoutForm({
                     Detail tambahan undangan (opsional)
                   </p>
                   <p className="text-xs text-muted">
-                    Orang tua, resepsi, kisah singkat &amp; rekening amplop digital
+                    Kisah singkat &amp; rekening amplop digital
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
@@ -611,85 +919,8 @@ export function CartCheckoutForm({
 
               <div
                 id="checkout-digital-optional"
-                className={showOptional ? "mt-3.5 grid grid-cols-1 gap-3.5 sm:grid-cols-2" : "hidden"}
+                className={showOptional ? "mt-3.5 space-y-3.5" : "hidden"}
               >
-                <div>
-                  <label
-                    htmlFor="groomParents"
-                    className="mb-1 block text-sm font-medium text-charcoal"
-                  >
-                    Nama orang tua pria
-                  </label>
-                  <input
-                    id="groomParents"
-                    name="groomParents"
-                    type="text"
-                    value={values.groomParents}
-                    onChange={(e) => updateField("groomParents", e.target.value)}
-                    placeholder="Putra dari Bapak ... & Ibu ..."
-                    className="form-field"
-                  />
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="brideParents"
-                    className="mb-1 block text-sm font-medium text-charcoal"
-                  >
-                    Nama orang tua wanita
-                  </label>
-                  <input
-                    id="brideParents"
-                    name="brideParents"
-                    type="text"
-                    value={values.brideParents}
-                    onChange={(e) => updateField("brideParents", e.target.value)}
-                    placeholder="Putri dari Bapak ... & Ibu ..."
-                    className="form-field"
-                  />
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="resepsiDate"
-                    className="mb-1 block text-sm font-medium text-charcoal"
-                  >
-                    Tanggal resepsi
-                  </label>
-                  <input
-                    id="resepsiDate"
-                    name="resepsiDate"
-                    type="date"
-                    min="2020-01-01"
-                    max="2099-12-31"
-                    value={values.resepsiDate}
-                    onChange={(e) => updateField("resepsiDate", e.target.value)}
-                    aria-invalid={Boolean(resepsiDateError)}
-                    className={`form-field ${resepsiDateError ? "border-danger" : ""}`}
-                  />
-                  {resepsiDateError ? (
-                    <p className="mt-1 text-xs text-danger-ink">{resepsiDateError}</p>
-                  ) : null}
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="resepsiTime"
-                    className="mb-1 block text-sm font-medium text-charcoal"
-                  >
-                    Jam resepsi
-                  </label>
-                  <input
-                    id="resepsiTime"
-                    name="resepsiTime"
-                    type="text"
-                    value={values.resepsiTime}
-                    onChange={(e) => updateField("resepsiTime", e.target.value)}
-                    placeholder="Contoh: 11.00 - 14.00 WIB"
-                    className="form-field"
-                  />
-                </div>
-
                 <div>
                   <label
                     htmlFor="loveStory"
@@ -708,22 +939,65 @@ export function CartCheckoutForm({
                   />
                 </div>
 
-                <div>
-                  <label
-                    htmlFor="giftInfo"
-                    className="mb-1 block text-sm font-medium text-charcoal"
-                  >
-                    Amplop digital / rekening
-                  </label>
-                  <textarea
-                    id="giftInfo"
-                    name="giftInfo"
-                    rows={2}
-                    value={values.giftInfo}
-                    onChange={(e) => updateField("giftInfo", e.target.value)}
-                    placeholder="Nama bank, no. rekening, atas nama"
-                    className="form-field"
-                  />
+                <div className="space-y-2.5 border-t border-border pt-3">
+                  <p className="text-xs font-semibold text-charcoal">Amplop digital</p>
+                  <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                    <div>
+                      <label
+                        htmlFor="giftBankName"
+                        className="mb-1 block text-sm font-medium text-charcoal"
+                      >
+                        Nama bank / e-wallet
+                      </label>
+                      <input
+                        id="giftBankName"
+                        name="giftBankName"
+                        type="text"
+                        list="gift-bank-options"
+                        maxLength={80}
+                        value={values.giftBankName}
+                        onChange={(e) => updateField("giftBankName", e.target.value)}
+                        placeholder="Contoh: BCA, BRI, Mandiri, DANA"
+                        className="form-field"
+                      />
+                      <datalist id="gift-bank-options">
+                        <option value="BCA" />
+                        <option value="BRI" />
+                        <option value="BNI" />
+                        <option value="Mandiri" />
+                        <option value="BSI" />
+                        <option value="CIMB Niaga" />
+                        <option value="Bank Danamon" />
+                        <option value="Permata Bank" />
+                        <option value="BTN" />
+                        <option value="SeaBank" />
+                        <option value="Bank Jago" />
+                        <option value="GoPay" />
+                        <option value="OVO" />
+                        <option value="DANA" />
+                        <option value="ShopeePay" />
+                      </datalist>
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="giftInfo"
+                        className="mb-1 block text-sm font-medium text-charcoal"
+                      >
+                        No. rekening / HP &amp; atas nama
+                      </label>
+                      <input
+                        id="giftInfo"
+                        name="giftInfo"
+                        type="text"
+                        maxLength={400}
+                        value={values.giftInfo}
+                        onChange={(e) => updateField("giftInfo", e.target.value)}
+                        placeholder="Contoh: 1234567890 a.n. Nadia Putri"
+                        className="form-field"
+                      />
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -781,7 +1055,7 @@ export function CartCheckoutForm({
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-semibold text-charcoal">{item.product.name}</p>
                   <p className="text-xs text-muted">
-                    {isInvitation ? "Undangan Digital" : "Sewa"} ·{" "}
+                    {isInvitation ? "Undangan Digital" : "Hias & Sewa"} ·{" "}
                     {item.variant ? item.variant.name : "Paket Standar"} · {item.quantity} x{" "}
                     {formatRupiah(unitPrice)}
                   </p>
@@ -831,7 +1105,7 @@ export function CartCheckoutForm({
               </p>
             ) : null}
             {summary.hasDigital ? (
-              <p>Hosting aktif maksimal 1 tahun dengan kuota revisi sesuai paket.</p>
+              <p>Hosting aktif maksimal 1 tahun; maksimal 3x revisi gratis (selanjutnya Rp25.000/revisi).</p>
             ) : null}
           </div>
         ) : null}

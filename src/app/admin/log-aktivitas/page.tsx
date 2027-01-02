@@ -35,6 +35,10 @@ const ACTION_LABELS: Record<string, string> = {
   confirm_payment: "Konfirmasi Pembayaran Lunas",
   update_return_status: "Perbarui Pengembalian Sewa",
   update_invitation_delivery: "Kirim Link & Revisi Undangan Digital",
+  send_revision_invoice: "Kirim Invoice Revisi Berbayar",
+  confirm_revision_payment: "Konfirmasi Pembayaran Invoice Revisi",
+  complete_invitation_revision: "Selesaikan Revisi Undangan Digital",
+  cancel_invitation_revision: "Batalkan Pengajuan Revisi",
   create_gallery_item: "Tambah Foto Detail Material & Suasana",
   update_gallery_item: "Perbarui Foto Detail Material & Suasana",
   delete_gallery_item: "Hapus Foto Detail Material & Suasana",
@@ -61,6 +65,8 @@ const ENTITY_LABELS: Record<string, string> = {
   category: "Kategori",
   order: "Pesanan",
   payment: "Pembayaran",
+  invitation_revision: "Revisi Undangan",
+  gallery: "Galeri",
   gallery_item: "Galeri",
   catalog_filter: "Filter Katalog",
   revenue_cost_item: "Biaya Operasional",
@@ -97,6 +103,12 @@ const META_LABELS: Record<string, string> = {
   live_url: "Link Undangan",
   revision_quota: "Kuota Revisi",
   revisions_used: "Revisi Terpakai",
+  invoice_number: "No. Invoice",
+  revision_number: "Revisi Ke",
+  fee_amount: "Biaya Revisi",
+  title: "Judul",
+  category: "Kategori",
+  product_filter: "Filter Produk",
   slug: "Slug",
 };
 
@@ -108,6 +120,7 @@ const RUPIAH_KEYS = new Set([
   "totalDistributed",
   "totalAmount",
   "damage_fee",
+  "fee_amount",
 ]);
 
 function formatMetadataValue(key: string, value: unknown): string {

@@ -5,14 +5,21 @@ import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/auth/guards";
 import { getAdminCatalogFilters } from "@/lib/data/filters";
 import {
+  isMissingRevisionsTableError,
+  restoreOrderAfterRevisionCancel,
+} from "@/lib/data/invitationRevisions";
+import {
   resolveCatalogFilter,
   serializeProductDescription,
 } from "@/lib/domain/catalogFilters";
 import {
   canTransitionOrderStatus,
   deriveOverallOrderStatus,
+  EXTRA_REVISION_FEE,
   extractOrderServiceLifecycles,
+  MAX_FREE_REVISIONS,
   MAX_PRODUCT_IMAGES,
+  normalizeInvitationLiveUrl,
   normalizeProductImages,
   slugify,
   validateRentalDates,
@@ -675,6 +682,37 @@ export async function updateOrderStatusAction(
 
   const nowIso = new Date().toISOString();
   const db = process.env.SUPABASE_SERVICE_ROLE_KEY ? createAdminClient() : supabase;
+
+  if (parsed.data.nextStatus === "ready" && targetServices.includes("undangan_digital")) {
+    const digitalItems = items.filter((it) => it.product_type_snapshot === "undangan_digital");
+    const { currentLiveUrl, hasLegacyRequest } = readDigitalRevisionCounters(digitalItems);
+    if (!currentLiveUrl) {
+      return {
+        status: "error",
+        message: "Kirim link website undangan jadi pada tab Link Undangan terlebih dahulu.",
+      };
+    }
+
+    const revCheck = await db
+      .from("invitation_revisions")
+      .select("id")
+      .eq("order_id", order.id)
+      .in("status", ["requested", "invoice_sent", "paid"])
+      .limit(1);
+    const hasOpenRevisionTable =
+      !isMissingRevisionsTableError(revCheck.error) &&
+      Array.isArray(revCheck.data) &&
+      revCheck.data.length > 0;
+
+    if (hasLegacyRequest || hasOpenRevisionTable) {
+      return {
+        status: "error",
+        message:
+          "Selesaikan permintaan revisi aktif pada tab Link Undangan atau menu Revisi terlebih dahulu.",
+      };
+    }
+  }
+
   const targetSet = new Set(targetServices);
   const nextServiceStatuses: Record<"seserahan" | "undangan_digital", OrderStatus> = {
     seserahan: lifecycles.seserahan?.status ?? currentOrderStatus,
@@ -693,6 +731,25 @@ export async function updateOrderStatusAction(
     presentServices.length > 0
       ? deriveOverallOrderStatus(updatedStatusesList)
       : parsed.data.nextStatus;
+
+  if (
+    targetSet.has("undangan_digital") &&
+    (parsed.data.nextStatus === "completed" || parsed.data.nextStatus === "cancelled")
+  ) {
+    const paidCheck = await db
+      .from("invitation_revisions")
+      .select("id")
+      .eq("order_id", order.id)
+      .eq("status", "paid")
+      .limit(1);
+    if (!isMissingRevisionsTableError(paidCheck.error) && paidCheck.data && paidCheck.data.length > 0) {
+      return {
+        status: "error",
+        message:
+          "Masih ada revisi berbayar yang sudah lunas dan belum diselesaikan. Selesaikan revisi terlebih dahulu di menu Revisi.",
+      };
+    }
+  }
 
   const allServicesReady =
     presentServices.length > 0 &&
@@ -760,6 +817,17 @@ export async function updateOrderStatusAction(
     return { status: "error", message: "Status pesanan gagal diperbarui." };
   }
 
+  if (
+    targetSet.has("undangan_digital") &&
+    (parsed.data.nextStatus === "completed" || parsed.data.nextStatus === "cancelled")
+  ) {
+    await db
+      .from("invitation_revisions")
+      .update({ status: "cancelled" })
+      .eq("order_id", order.id)
+      .in("status", ["requested", "invoice_sent"]);
+  }
+
   if (parsed.data.nextStatus === "confirmed") {
     await db
       .from("payments")
@@ -779,6 +847,7 @@ export async function updateOrderStatusAction(
   });
 
   revalidatePath("/admin");
+  revalidatePath("/admin/revisi");
   revalidatePath("/admin/pesanan");
   revalidatePath("/admin/pembayaran");
   revalidatePath("/admin/log-aktivitas");
@@ -890,32 +959,236 @@ export async function confirmPaymentAction(paymentId: string, orderId: string) {
   return { status: "success" as const, message: "Pembayaran berhasil ditandai lunas." };
 }
 
+function generateRevisionInvoiceNumber(): string {
+  const datePart = Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" })
+    .format(new Date())
+    .replace(/-/g, "");
+  const rand = crypto.randomUUID().replace(/-/g, "").slice(0, 6).toUpperCase();
+  return `REV-${datePart}-${rand}`;
+}
+
+function readDigitalRevisionCounters(
+  digitalItems: { custom_details?: unknown }[]
+): { freeUsed: number; paidUsed: number; currentLiveUrl: string; hasLegacyRequest: boolean } {
+  let freeUsed = 0;
+  let paidUsed = 0;
+  let currentLiveUrl = "";
+  let hasLegacyRequest = false;
+
+  for (const item of digitalItems) {
+    const details =
+      item.custom_details && typeof item.custom_details === "object"
+        ? (item.custom_details as Record<string, unknown>)
+        : {};
+    const f = Number(details.revisi_terpakai);
+    if (Number.isFinite(f) && f > freeUsed) freeUsed = Math.max(0, Math.round(f));
+    const p = Number(details.revisi_berbayar_terpakai);
+    if (Number.isFinite(p) && p > paidUsed) paidUsed = Math.max(0, Math.round(p));
+    if (!currentLiveUrl && typeof details.link_undangan_jadi === "string") {
+      currentLiveUrl = details.link_undangan_jadi.trim();
+    }
+    if (
+      typeof details.permintaan_revisi_user === "string" &&
+      details.permintaan_revisi_user.trim().length > 0
+    ) {
+      hasLegacyRequest = true;
+    }
+  }
+
+  return { freeUsed, paidUsed, currentLiveUrl, hasLegacyRequest };
+}
+
+function revalidateRevisionPaths(orderId: string, orderNumber: string, invoiceNumber?: string | null) {
+  revalidatePath("/admin");
+  revalidatePath("/admin/revisi");
+  revalidatePath("/admin/pembayaran");
+  revalidatePath("/admin/pesanan");
+  revalidatePath(`/admin/pesanan/${orderId}`);
+  revalidatePath("/admin/log-aktivitas");
+  if (orderNumber) {
+    revalidatePath(`/akun/pesanan/${encodeURIComponent(orderNumber)}`);
+  }
+  if (invoiceNumber) {
+    revalidatePath(`/pembayaran/revisi/${encodeURIComponent(invoiceNumber)}`);
+  }
+  revalidatePath("/akun/pesanan");
+  revalidatePath("/keranjang");
+}
+
+async function finalizeInvitationRevisionInOrder({
+  db,
+  order,
+  digitalItems,
+  seserahanItems,
+  liveUrl,
+  adminNote,
+  activeRevision,
+  incrementLegacyFree,
+  hasUnresolvedRevision = false,
+}: {
+  db: ReturnType<typeof createAdminClient>;
+  order: { id: string; order_number: string; order_status: string; updated_at?: string | null };
+  digitalItems: { id: string; product_type_snapshot?: string | null; custom_details?: unknown }[];
+  seserahanItems: { id: string; product_type_snapshot?: string | null; custom_details?: unknown }[];
+  liveUrl: string;
+  adminNote: string;
+  activeRevision: { id: string; is_paid_extra: boolean; status: string } | null;
+  incrementLegacyFree: boolean;
+  hasUnresolvedRevision?: boolean;
+}): Promise<{ ok: true; freeUsed: number; paidUsed: number } | { ok: false; message: string }> {
+  const allItems = [...digitalItems, ...seserahanItems] as {
+    id: string;
+    product_type_snapshot?: string | null;
+    custom_details?: Record<string, string | number | boolean | null> | null;
+  }[];
+  const lifecycles = extractOrderServiceLifecycles(
+    order.order_status as OrderStatus,
+    allItems,
+    order.updated_at
+  );
+  const { freeUsed: prevFree, paidUsed: prevPaid } = readDigitalRevisionCounters(digitalItems);
+
+  let nextFree = prevFree;
+  let nextPaid = prevPaid;
+
+  const nowIso = new Date().toISOString();
+
+  // Atomically claim the revision row before incrementing order_items counters so double-clicks cannot double-count.
+  if (activeRevision) {
+    const expectedStatus = activeRevision.is_paid_extra ? "paid" : "requested";
+    const { data: claimedRev, error: claimErr } = await db
+      .from("invitation_revisions")
+      .update({
+        status: "completed",
+        completed_at: nowIso,
+        admin_note: adminNote || null,
+      })
+      .eq("id", activeRevision.id)
+      .eq("status", expectedStatus)
+      .select("id");
+
+    if (claimErr || !claimedRev || claimedRev.length === 0) {
+      return {
+        ok: false,
+        message: "Revisi ini sudah diselesaikan atau statusnya berubah. Muat ulang halaman.",
+      };
+    }
+
+    if (activeRevision.is_paid_extra) {
+      nextPaid = prevPaid + 1;
+    } else {
+      nextFree = Math.min(MAX_FREE_REVISIONS, prevFree + 1);
+    }
+  } else if (incrementLegacyFree) {
+    nextFree = Math.min(MAX_FREE_REVISIONS, prevFree + 1);
+  }
+
+  const clearRequest = Boolean(activeRevision || incrementLegacyFree);
+  const markReady = Boolean(liveUrl && !hasUnresolvedRevision);
+
+  for (const item of digitalItems) {
+    const prevDetails =
+      item.custom_details && typeof item.custom_details === "object"
+        ? { ...(item.custom_details as Record<string, string | number | boolean | null>) }
+        : {};
+
+    if (liveUrl) {
+      prevDetails.link_undangan_jadi = liveUrl;
+    }
+
+    prevDetails.kuota_revisi = String(MAX_FREE_REVISIONS);
+    prevDetails.revisi_terpakai = String(nextFree);
+    if (nextPaid > 0) prevDetails.revisi_berbayar_terpakai = String(nextPaid);
+
+    if (adminNote) prevDetails.catatan_undangan_admin = adminNote;
+    else delete prevDetails.catatan_undangan_admin;
+
+    if (clearRequest) {
+      delete prevDetails.permintaan_revisi_user;
+      delete prevDetails.waktu_permintaan_revisi;
+    }
+
+    if (markReady) {
+      prevDetails.service_status = "ready";
+      if (!(lifecycles.undangan_digital?.status === "ready" && !clearRequest && prevDetails.service_ready_at)) {
+        prevDetails.service_ready_at = nowIso;
+      }
+    } else if (hasUnresolvedRevision || lifecycles.undangan_digital?.status === "ready") {
+      prevDetails.service_status = "in_progress";
+      delete prevDetails.service_ready_at;
+    }
+
+    const { data: updatedRows, error: updErr } = await db
+      .from("order_items")
+      .update({ custom_details: prevDetails })
+      .eq("id", item.id)
+      .select("id");
+
+    if (updErr) {
+      return {
+        ok: false,
+        message: "Data link & revisi undangan gagal disimpan. Silakan coba lagi.",
+      };
+    }
+
+    if (!updatedRows || updatedRows.length === 0) {
+      return {
+        ok: false,
+        message:
+          "Data link undangan gagal tersimpan ke database (izin update order_items ditolak). Pastikan SUPABASE_SERVICE_ROLE_KEY aktif di .env.local.",
+      };
+    }
+  }
+
+  for (const item of seserahanItems) {
+    const prevDetails =
+      item.custom_details && typeof item.custom_details === "object"
+        ? { ...(item.custom_details as Record<string, string | number | boolean | null>) }
+        : {};
+    if (!prevDetails.service_status && lifecycles.seserahan) {
+      prevDetails.service_status = lifecycles.seserahan.status;
+      await db.from("order_items").update({ custom_details: prevDetails }).eq("id", item.id);
+    }
+  }
+
+  const nextDigitalStatus: OrderStatus = markReady ? "ready" : "in_progress";
+  const nextStatuses: OrderStatus[] = [nextDigitalStatus];
+  if (lifecycles.seserahan) nextStatuses.push(lifecycles.seserahan.status);
+  const { error: orderUpdErr } = await db
+    .from("orders")
+    .update({ order_status: deriveOverallOrderStatus(nextStatuses) })
+    .eq("id", order.id);
+
+  if (orderUpdErr) {
+    return {
+      ok: false,
+      message: "Status pesanan gagal diperbarui. Silakan coba kembali.",
+    };
+  }
+
+  return { ok: true, freeUsed: nextFree, paidUsed: nextPaid };
+}
+
 export async function updateOrderInvitationAction(
   _prev: AdminActionState,
   formData: FormData
 ): Promise<AdminActionState> {
   const { user } = await requireAdmin("/admin/pesanan");
   const orderId = String(formData.get("orderId") || "").trim();
-  const liveUrl = String(formData.get("liveUrl") || "").trim();
-  const revisionQuotaRaw = Number(formData.get("revisionQuota") ?? 2);
-  const revisionsUsedRaw = Number(formData.get("revisionsUsed") ?? 0);
+  const rawLiveUrl = String(formData.get("liveUrl") || "").trim();
+  const liveUrl = normalizeInvitationLiveUrl(rawLiveUrl);
   const adminNote = String(formData.get("adminNote") || "").trim().slice(0, 1000);
-  const clearUserRequest = formData.get("clearUserRequest") === "on";
+  const resolveRevision = formData.get("resolveRevision") === "on";
 
   if (!orderId) {
     return { status: "error", message: "ID pesanan tidak valid." };
   }
-  if (liveUrl && !/^https?:\/\//i.test(liveUrl)) {
+  if (!liveUrl) {
     return {
       status: "error",
-      message: "Tautan website undangan jadi harus diawali https:// atau http://.",
+      message:
+        "Link website undangan jadi wajib diisi dengan alamat URL yang valid (contoh: https://undangan.serah.in/nama-pasangan).",
     };
-  }
-  if (!Number.isFinite(revisionQuotaRaw) || revisionQuotaRaw < 0 || revisionQuotaRaw > 50) {
-    return { status: "error", message: "Kuota revisi harus antara 0 sampai 50." };
-  }
-  if (!Number.isFinite(revisionsUsedRaw) || revisionsUsedRaw < 0 || revisionsUsedRaw > 50) {
-    return { status: "error", message: "Jumlah revisi terpakai tidak valid." };
   }
 
   const supabase = await createClient();
@@ -963,117 +1236,412 @@ export async function updateOrderInvitationAction(
         "Konfirmasi pembayaran pesanan terlebih dahulu sebelum mengirim link website undangan.",
     };
   }
-  const hasPendingRevisionAfterSave = Boolean(
-    !clearUserRequest &&
-      digitalItems.some((it) => {
-        const d =
-          it.custom_details && typeof it.custom_details === "object"
-            ? (it.custom_details as Record<string, unknown>)
-            : null;
-        return typeof d?.permintaan_revisi_user === "string" && d.permintaan_revisi_user.trim();
-      })
-  );
-  // Sending a finished link without pending revisions moves Undangan Digital to "ready" and starts the 3-day timer.
-  const markDigitalReady = Boolean(liveUrl && !hasPendingRevisionAfterSave);
-  const revertDigitalInProgress = Boolean(!liveUrl && currentDigitalStatus === "ready");
-  const nowIso = new Date().toISOString();
 
-  const quota = Math.round(revisionQuotaRaw);
-  const used = Math.round(revisionsUsedRaw);
-  // order_items only has a SELECT RLS policy in initial migrations, so use service role when available.
   const db = process.env.SUPABASE_SERVICE_ROLE_KEY ? createAdminClient() : supabase;
+  const revRes = await db
+    .from("invitation_revisions")
+    .select("id, is_paid_extra, status")
+    .eq("order_id", order.id)
+    .in("status", ["requested", "invoice_sent", "paid"])
+    .order("created_at", { ascending: false })
+    .limit(1);
 
-  for (const item of digitalItems) {
-    const prevDetails =
-      item.custom_details && typeof item.custom_details === "object"
-        ? { ...(item.custom_details as Record<string, string | number | boolean | null>) }
-        : {};
+  const activeRevision =
+    !isMissingRevisionsTableError(revRes.error) && revRes.data && revRes.data.length > 0
+      ? (revRes.data[0] as { id: string; is_paid_extra: boolean; status: string })
+      : null;
 
-    if (liveUrl) prevDetails.link_undangan_jadi = liveUrl;
-    else delete prevDetails.link_undangan_jadi;
-
-    prevDetails.kuota_revisi = String(quota);
-    prevDetails.revisi_terpakai = String(used);
-
-    if (adminNote) prevDetails.catatan_undangan_admin = adminNote;
-    else delete prevDetails.catatan_undangan_admin;
-
-    if (clearUserRequest) {
-      delete prevDetails.permintaan_revisi_user;
-      delete prevDetails.waktu_permintaan_revisi;
-    }
-
-    if (markDigitalReady) {
-      prevDetails.service_status = "ready";
-      // Keep the existing timer when editing a note on an already-ready link without resolving a revision.
-      if (!(currentDigitalStatus === "ready" && !clearUserRequest && prevDetails.service_ready_at)) {
-        prevDetails.service_ready_at = nowIso;
-      }
-    } else if (revertDigitalInProgress) {
-      prevDetails.service_status = "in_progress";
-      delete prevDetails.service_ready_at;
-    }
-
-    const { data: updatedRows, error: updErr } = await db
-      .from("order_items")
-      .update({ custom_details: prevDetails })
-      .eq("id", item.id)
-      .select("id");
-
-    if (updErr) {
-      return {
-        status: "error",
-        message: "Data link & revisi undangan gagal disimpan. Silakan coba lagi.",
-      };
-    }
-
-    if (!updatedRows || updatedRows.length === 0) {
-      return {
-        status: "error",
-        message:
-          "Data link undangan gagal tersimpan ke database (izin update order_items ditolak). Pastikan SUPABASE_SERVICE_ROLE_KEY aktif di .env.local.",
-      };
-    }
+  if (
+    activeRevision &&
+    activeRevision.is_paid_extra &&
+    (activeRevision.status === "requested" || activeRevision.status === "invoice_sent")
+  ) {
+    return {
+      status: "error",
+      message:
+        "Revisi tambahan berbayar ini belum lunas. Kirim invoice QRIS dan pastikan pembayaran terkonfirmasi terlebih dahulu sebelum mengirim link revisi.",
+    };
   }
 
-  // Update only undangan_digital status while keeping seserahan's own status unchanged.
-  if (markDigitalReady || revertDigitalInProgress) {
-    for (const item of seserahanItems) {
-      const prevDetails =
-        item.custom_details && typeof item.custom_details === "object"
-          ? { ...(item.custom_details as Record<string, string | number | boolean | null>) }
-          : {};
-      if (!prevDetails.service_status && lifecycles.seserahan) {
-        prevDetails.service_status = lifecycles.seserahan.status;
-        await db.from("order_items").update({ custom_details: prevDetails }).eq("id", item.id);
-      }
-    }
-    const nextStatuses: OrderStatus[] = [markDigitalReady ? "ready" : "in_progress"];
-    if (lifecycles.seserahan) nextStatuses.push(lifecycles.seserahan.status);
-    await db
-      .from("orders")
-      .update({ order_status: deriveOverallOrderStatus(nextStatuses) })
-      .eq("id", order.id);
+  const { hasLegacyRequest } = readDigitalRevisionCounters(digitalItems);
+  const workableActiveRevision =
+    resolveRevision &&
+    activeRevision &&
+    ((!activeRevision.is_paid_extra && activeRevision.status === "requested") ||
+      (activeRevision.is_paid_extra && activeRevision.status === "paid"))
+      ? activeRevision
+      : null;
+  const incrementLegacyFree = Boolean(
+    resolveRevision && !activeRevision && hasLegacyRequest
+  );
+
+  const clearRequest = Boolean(workableActiveRevision || incrementLegacyFree);
+  const hasUnresolvedRevision = Boolean((activeRevision || hasLegacyRequest) && !clearRequest);
+
+  const result = await finalizeInvitationRevisionInOrder({
+    db: db as ReturnType<typeof createAdminClient>,
+    order,
+    digitalItems,
+    seserahanItems,
+    liveUrl,
+    adminNote,
+    activeRevision: workableActiveRevision,
+    incrementLegacyFree,
+    hasUnresolvedRevision,
+  });
+
+  if (!result.ok) {
+    return { status: "error", message: result.message };
   }
 
   await logAdminAction(user.id, "update_invitation_delivery", "order", order.id, {
     order_number: order.order_number,
     live_url: liveUrl || null,
-    revision_quota: quota,
-    revisions_used: used,
+    revision_quota: MAX_FREE_REVISIONS,
+    revisions_used: result.freeUsed,
   });
 
-  revalidatePath("/admin");
-  revalidatePath("/admin/pesanan");
-  revalidatePath(`/admin/pesanan/${order.id}`);
-  revalidatePath("/admin/log-aktivitas");
-  revalidatePath(`/akun/pesanan/${encodeURIComponent(order.order_number)}`);
-  revalidatePath("/akun/pesanan");
-  revalidatePath("/keranjang");
+  revalidateRevisionPaths(order.id, order.order_number);
   return {
     status: "success",
-    message: liveUrl
-      ? "Link website undangan dan kuota revisi berhasil dikirim ke pembeli."
-      : "Data revisi undangan berhasil diperbarui.",
+    message: hasUnresolvedRevision
+      ? "Link website undangan diperbarui. Revisi masih terbuka sehingga status tetap Diproses hingga revisi ditandai selesai."
+      : workableActiveRevision || incrementLegacyFree
+        ? "Revisi selesai, hitungan revisi otomatis diperbarui, link terbaru terkirim, dan status otomatis menjadi Link Jadi · Konfirmasi Pembeli."
+        : "Link website undangan berhasil dikirim ke pembeli. Status otomatis diperbarui menjadi Link Jadi · Konfirmasi Pembeli.",
+  };
+}
+
+export async function sendRevisionInvoiceAction(
+  _prev: AdminActionState,
+  formData: FormData
+): Promise<AdminActionState> {
+  const { user } = await requireAdmin("/admin/revisi");
+  const revisionId = String(formData.get("revisionId") || "").trim();
+  const feeRaw = Number(formData.get("feeAmount") ?? EXTRA_REVISION_FEE);
+  const adminNote = String(formData.get("adminNote") || "").trim().slice(0, 600);
+
+  if (!revisionId) {
+    return { status: "error", message: "ID pengajuan revisi tidak valid." };
+  }
+  if (!Number.isFinite(feeRaw) || feeRaw < 1000 || feeRaw > 10000000) {
+    return { status: "error", message: "Nominal invoice harus antara Rp1.000 sampai Rp10.000.000." };
+  }
+
+  const feeAmount = Math.round(feeRaw);
+  const db = process.env.SUPABASE_SERVICE_ROLE_KEY
+    ? createAdminClient()
+    : await createClient();
+
+  const { data: rev } = await db
+    .from("invitation_revisions")
+    .select("id, order_id, revision_number, is_paid_extra, status, order:orders(order_number)")
+    .eq("id", revisionId)
+    .maybeSingle();
+
+  if (!rev) {
+    return { status: "error", message: "Pengajuan revisi tidak ditemukan." };
+  }
+  if (!rev.is_paid_extra || rev.status !== "requested") {
+    return {
+      status: "error",
+      message: "Invoice QRIS hanya dapat dikirim untuk revisi tambahan yang menunggu invoice.",
+    };
+  }
+
+  const invoiceNumber = generateRevisionInvoiceNumber();
+  const nowIso = new Date().toISOString();
+  const { data: updatedInvoiceRows, error } = await db
+    .from("invitation_revisions")
+    .update({
+      fee_amount: feeAmount,
+      invoice_number: invoiceNumber,
+      admin_note: adminNote || null,
+      status: "invoice_sent",
+      invoice_sent_at: nowIso,
+    })
+    .eq("id", rev.id)
+    .eq("status", "requested")
+    .select("id");
+
+  if (error || !updatedInvoiceRows || updatedInvoiceRows.length === 0) {
+    return {
+      status: "error",
+      message: "Invoice QRIS gagal dikirim atau status pengajuan sudah berubah. Muat ulang halaman.",
+    };
+  }
+
+  const ord = Array.isArray(rev.order) ? rev.order[0] : rev.order;
+  const orderNumber = ord?.order_number ? String(ord.order_number) : "";
+
+  await logAdminAction(user.id, "send_revision_invoice", "invitation_revision", rev.id, {
+    order_number: orderNumber,
+    invoice_number: invoiceNumber,
+    revision_number: rev.revision_number,
+    fee_amount: feeAmount,
+  });
+
+  revalidateRevisionPaths(rev.order_id, orderNumber, invoiceNumber);
+  return {
+    status: "success",
+    message: `Invoice QRIS ${invoiceNumber} berhasil dikirim ke pembeli.`,
+  };
+}
+
+export async function confirmRevisionPaymentAdminAction(
+  revisionId: string
+): Promise<AdminActionState> {
+  const { user } = await requireAdmin("/admin/revisi");
+  const cleanId = String(revisionId || "").trim();
+  if (!cleanId) {
+    return { status: "error", message: "ID revisi tidak valid." };
+  }
+
+  const db = process.env.SUPABASE_SERVICE_ROLE_KEY
+    ? createAdminClient()
+    : await createClient();
+
+  const { data: rev } = await db
+    .from("invitation_revisions")
+    .select(
+      "id, order_id, revision_number, invoice_number, fee_amount, status, order:orders(order_number)"
+    )
+    .eq("id", cleanId)
+    .maybeSingle();
+
+  if (!rev) {
+    return { status: "error", message: "Data invoice revisi tidak ditemukan." };
+  }
+  if (rev.status !== "invoice_sent") {
+    return {
+      status: "error",
+      message: "Hanya invoice dengan status Menunggu Bayar yang dapat ditandai lunas.",
+    };
+  }
+
+  const nowIso = new Date().toISOString();
+  const { data: paidRows, error } = await db
+    .from("invitation_revisions")
+    .update({ status: "paid", paid_at: nowIso })
+    .eq("id", rev.id)
+    .eq("status", "invoice_sent")
+    .select("id");
+
+  if (error || !paidRows || paidRows.length === 0) {
+    return {
+      status: "error",
+      message: "Gagal menandai lunas atau status invoice sudah berubah. Muat ulang halaman.",
+    };
+  }
+
+  const ord = Array.isArray(rev.order) ? rev.order[0] : rev.order;
+  const orderNumber = ord?.order_number ? String(ord.order_number) : "";
+
+  await logAdminAction(user.id, "confirm_revision_payment", "invitation_revision", rev.id, {
+    order_number: orderNumber,
+    invoice_number: rev.invoice_number,
+    revision_number: rev.revision_number,
+    fee_amount: Number(rev.fee_amount || 0),
+  });
+
+  revalidateRevisionPaths(rev.order_id, orderNumber, rev.invoice_number);
+  return {
+    status: "success",
+    message: "Invoice revisi ditandai lunas. Revisi siap dikerjakan.",
+  };
+}
+
+export async function completeInvitationRevisionAction(
+  _prev: AdminActionState,
+  formData: FormData
+): Promise<AdminActionState> {
+  const { user } = await requireAdmin("/admin/revisi");
+  const revisionId = String(formData.get("revisionId") || "").trim();
+  const rawLiveUrl = String(formData.get("liveUrl") || "").trim();
+  const adminNote = String(formData.get("adminNote") || "").trim().slice(0, 1000);
+
+  if (!revisionId) {
+    return { status: "error", message: "ID revisi tidak valid." };
+  }
+  const normalizedRawUrl = rawLiveUrl ? normalizeInvitationLiveUrl(rawLiveUrl) : null;
+  if (rawLiveUrl && !normalizedRawUrl) {
+    return {
+      status: "error",
+      message:
+        "Tautan website undangan jadi harus berupa URL valid (contoh: https://undangan.serah.in/nama-pasangan).",
+    };
+  }
+
+  const db = process.env.SUPABASE_SERVICE_ROLE_KEY
+    ? createAdminClient()
+    : await createClient();
+
+  const { data: rev } = await db
+    .from("invitation_revisions")
+    .select("id, order_id, revision_number, is_paid_extra, invoice_number, status")
+    .eq("id", revisionId)
+    .maybeSingle();
+
+  if (!rev) {
+    return { status: "error", message: "Pengajuan revisi tidak ditemukan." };
+  }
+  const canWork =
+    (!rev.is_paid_extra && rev.status === "requested") ||
+    (rev.is_paid_extra && rev.status === "paid");
+  if (!canWork) {
+    return {
+      status: "error",
+      message: rev.is_paid_extra
+        ? "Revisi berbayar hanya dapat diselesaikan setelah invoice QRIS lunas."
+        : "Status pengajuan revisi tidak dapat diselesaikan saat ini.",
+    };
+  }
+
+  const { data: order } = await db
+    .from("orders")
+    .select("id, order_number, order_status, updated_at, order_items(id, product_type_snapshot, custom_details)")
+    .eq("id", rev.order_id)
+    .maybeSingle();
+
+  if (!order) {
+    return { status: "error", message: "Pesanan terkait tidak ditemukan." };
+  }
+
+  const items = Array.isArray(order.order_items) ? order.order_items : [];
+  const lifecycles = extractOrderServiceLifecycles(
+    order.order_status as OrderStatus,
+    items,
+    order.updated_at
+  );
+  const currentDigitalStatus =
+    lifecycles.undangan_digital?.status ?? (order.order_status as OrderStatus);
+  if (
+    order.order_status === "completed" ||
+    order.order_status === "cancelled" ||
+    currentDigitalStatus === "completed" ||
+    currentDigitalStatus === "cancelled"
+  ) {
+    return {
+      status: "error",
+      message:
+        "Pesanan undangan digital sudah selesai atau dibatalkan sehingga revisi tidak dapat diproses.",
+    };
+  }
+
+  const digitalItems = items.filter((it) => it.product_type_snapshot === "undangan_digital");
+  const seserahanItems = items.filter((it) => it.product_type_snapshot !== "undangan_digital");
+  const { currentLiveUrl } = readDigitalRevisionCounters(digitalItems);
+  const finalLiveUrl = normalizedRawUrl || normalizeInvitationLiveUrl(currentLiveUrl) || "";
+
+  if (!finalLiveUrl) {
+    return {
+      status: "error",
+      message: "Masukkan tautan website undangan terbaru sebelum menyelesaikan revisi.",
+    };
+  }
+
+  const result = await finalizeInvitationRevisionInOrder({
+    db: db as ReturnType<typeof createAdminClient>,
+    order,
+    digitalItems,
+    seserahanItems,
+    liveUrl: finalLiveUrl,
+    adminNote,
+    activeRevision: {
+      id: rev.id,
+      is_paid_extra: Boolean(rev.is_paid_extra),
+      status: String(rev.status),
+    },
+    incrementLegacyFree: false,
+  });
+
+  if (!result.ok) {
+    return { status: "error", message: result.message };
+  }
+
+  await logAdminAction(user.id, "complete_invitation_revision", "invitation_revision", rev.id, {
+    order_number: order.order_number,
+    revision_number: rev.revision_number,
+    live_url: finalLiveUrl,
+    revisions_used: result.freeUsed,
+  });
+
+  revalidateRevisionPaths(order.id, order.order_number, rev.invoice_number);
+  return {
+    status: "success",
+    message: `Revisi ke-${rev.revision_number} selesai dan link terbaru telah dikirim ke pembeli.`,
+  };
+}
+
+export async function cancelInvitationRevisionAdminAction(
+  revisionId: string
+): Promise<AdminActionState> {
+  const { user } = await requireAdmin("/admin/revisi");
+  const cleanId = String(revisionId || "").trim();
+  if (!cleanId) {
+    return { status: "error", message: "ID revisi tidak valid." };
+  }
+
+  const db = process.env.SUPABASE_SERVICE_ROLE_KEY
+    ? createAdminClient()
+    : await createClient();
+
+  const { data: rev } = await db
+    .from("invitation_revisions")
+    .select("id, order_id, revision_number, invoice_number, status")
+    .eq("id", cleanId)
+    .maybeSingle();
+
+  if (!rev) {
+    return { status: "error", message: "Pengajuan revisi tidak ditemukan." };
+  }
+  if (rev.status !== "requested" && rev.status !== "invoice_sent") {
+    return {
+      status: "error",
+      message: "Revisi yang sudah dibayar atau selesai tidak dapat dibatalkan.",
+    };
+  }
+
+  const { data: order } = await db
+    .from("orders")
+    .select("id, order_number, order_status, updated_at, order_items(id, product_type_snapshot, custom_details)")
+    .eq("id", rev.order_id)
+    .maybeSingle();
+
+  if (order && (order.order_status === "completed" || order.order_status === "cancelled")) {
+    return {
+      status: "error",
+      message: "Pesanan sudah selesai atau dibatalkan sehingga pengajuan revisi tidak dapat diubah.",
+    };
+  }
+
+  const { data: cancelledRows, error: cancelErr } = await db
+    .from("invitation_revisions")
+    .update({ status: "cancelled" })
+    .eq("id", rev.id)
+    .in("status", ["requested", "invoice_sent"])
+    .select("id");
+
+  if (cancelErr || !cancelledRows || cancelledRows.length === 0) {
+    return {
+      status: "error",
+      message: "Revisi sudah dibayar, selesai, atau dibatalkan sebelumnya. Muat ulang halaman.",
+    };
+  }
+
+  if (order) {
+    await restoreOrderAfterRevisionCancel(db as ReturnType<typeof createAdminClient>, order);
+
+    await logAdminAction(user.id, "cancel_invitation_revision", "invitation_revision", rev.id, {
+      order_number: order.order_number,
+      revision_number: rev.revision_number,
+    });
+
+    revalidateRevisionPaths(order.id, order.order_number, rev.invoice_number);
+  }
+
+  return {
+    status: "success",
+    message: "Pengajuan revisi berhasil dibatalkan.",
   };
 }

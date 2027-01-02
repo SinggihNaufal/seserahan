@@ -9,6 +9,7 @@ import {
   DEFAULT_DIGITAL_TERMS,
   DEFAULT_RENTAL_TERMS,
   filterSelectedCartItems,
+  normalizeInvitationLiveUrl,
   summarizeCart,
 } from "@/lib/domain/orders";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -223,15 +224,20 @@ export async function createCartOrderAction(
     colorPreference: formData.get("colorPreference") || "",
     groomName: formData.get("groomName") || "",
     groomParents: formData.get("groomParents") || "",
+    groomInstagram: formData.get("groomInstagram") || "",
     brideName: formData.get("brideName") || "",
     brideParents: formData.get("brideParents") || "",
+    brideInstagram: formData.get("brideInstagram") || "",
     akadDate: formData.get("akadDate") || "",
     akadTime: formData.get("akadTime") || "",
     resepsiDate: formData.get("resepsiDate") || "",
     resepsiTime: formData.get("resepsiTime") || "",
-    eventAddress: formData.get("eventAddress") || "",
-    mapsUrl: formData.get("mapsUrl") || "",
+    akadAddress: formData.get("akadAddress") || "",
+    akadMapsUrl: formData.get("akadMapsUrl") || "",
+    resepsiAddress: formData.get("resepsiAddress") || "",
+    resepsiMapsUrl: formData.get("resepsiMapsUrl") || "",
     loveStory: formData.get("loveStory") || "",
+    giftBankName: formData.get("giftBankName") || "",
     giftInfo: formData.get("giftInfo") || "",
     agreeTerms: formData.get("agreeTerms"),
   });
@@ -252,16 +258,23 @@ export async function createCartOrderAction(
   const customDetails: Record<string, string> = {};
   if (summary.hasDigital) {
     customDetails.mempelai_pria = parsed.data.groomName;
-    if (parsed.data.groomParents) customDetails.orang_tua_pria = parsed.data.groomParents;
+    customDetails.orang_tua_pria = parsed.data.groomParents;
+    if (parsed.data.groomInstagram) customDetails.instagram_pria = parsed.data.groomInstagram;
     customDetails.mempelai_wanita = parsed.data.brideName;
-    if (parsed.data.brideParents) customDetails.orang_tua_wanita = parsed.data.brideParents;
+    customDetails.orang_tua_wanita = parsed.data.brideParents;
+    if (parsed.data.brideInstagram) customDetails.instagram_wanita = parsed.data.brideInstagram;
     customDetails.tanggal_akad = parsed.data.akadDate;
-    if (parsed.data.akadTime) customDetails.jam_akad = parsed.data.akadTime;
-    if (parsed.data.resepsiDate) customDetails.tanggal_resepsi = parsed.data.resepsiDate;
-    if (parsed.data.resepsiTime) customDetails.jam_resepsi = parsed.data.resepsiTime;
-    customDetails.alamat_acara = parsed.data.eventAddress;
-    customDetails.google_maps = parsed.data.mapsUrl;
+    customDetails.jam_akad = parsed.data.akadTime;
+    customDetails.tanggal_resepsi = parsed.data.resepsiDate;
+    customDetails.jam_resepsi = parsed.data.resepsiTime;
+    customDetails.alamat_akad = parsed.data.akadAddress;
+    customDetails.google_maps_akad =
+      normalizeInvitationLiveUrl(parsed.data.akadMapsUrl) ?? parsed.data.akadMapsUrl;
+    customDetails.alamat_resepsi = parsed.data.resepsiAddress;
+    customDetails.google_maps_resepsi =
+      normalizeInvitationLiveUrl(parsed.data.resepsiMapsUrl) ?? parsed.data.resepsiMapsUrl;
     if (parsed.data.loveStory) customDetails.cerita_pembuka = parsed.data.loveStory;
+    if (parsed.data.giftBankName) customDetails.bank_amplop_digital = parsed.data.giftBankName;
     if (parsed.data.giftInfo) customDetails.amplop_digital = parsed.data.giftInfo;
     customDetails.total_undangan_digital = `${summary.digitalUnits} unit`;
   }

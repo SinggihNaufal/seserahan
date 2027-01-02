@@ -9,6 +9,7 @@ import { Sparkline } from "@/components/admin/Sparkline";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { requireAdmin } from "@/lib/auth/guards";
 import { syncAutoCompletedOrders } from "@/lib/data/autoComplete";
+import { listPaidExtraRevisionInvoices } from "@/lib/data/invitationRevisions";
 import {
   buildDashboardAudit,
   isPaymentSettled,
@@ -45,7 +46,7 @@ export default async function AdminDashboardPage() {
     payments?: { payment_status?: string; is_demo?: boolean; amount?: number }[] | null;
   })[] = [];
 
-  const [primaryRes, buyersRes] = await Promise.all([
+  const [primaryRes, buyersRes, revisionInvoicesRes] = await Promise.all([
     supabase
       .from("orders")
       .select(
@@ -56,6 +57,7 @@ export default async function AdminDashboardPage() {
       .from("profiles")
       .select("id", { count: "exact", head: true })
       .eq("role", "customer"),
+    listPaidExtraRevisionInvoices(),
   ]);
 
   if (primaryRes.error && primaryRes.error.message.toLowerCase().includes("return_")) {
@@ -72,7 +74,26 @@ export default async function AdminDashboardPage() {
   }
 
   const registeredBuyers = buyersRes.count ?? 0;
-  const audit = buildDashboardAudit(allOrders, registeredBuyers);
+  const paidRevisionInvoices = revisionInvoicesRes.invoices.filter(
+    (inv) => inv.orderStatus !== "cancelled" && isPaymentSettled(inv.payment_status)
+  );
+  const revisionFeeByOrderId = new Map<string, { fee: number; count: number }>();
+  for (const inv of paidRevisionInvoices) {
+    const prev = revisionFeeByOrderId.get(inv.orderId) ?? { fee: 0, count: 0 };
+    prev.fee += Number(inv.amount || 0);
+    prev.count += 1;
+    revisionFeeByOrderId.set(inv.orderId, prev);
+  }
+  const audit = buildDashboardAudit(
+    allOrders,
+    registeredBuyers,
+    new Date(),
+    paidRevisionInvoices.map((inv) => ({
+      amount: Number(inv.amount || 0),
+      paidAt: inv.paid_at || inv.created_at,
+      orderStatus: inv.orderStatus,
+    }))
+  );
 
   const waitingCount = allOrders.filter(
     (o) => o.order_status === "pending_payment" || o.order_status === "payment_submitted"
@@ -82,8 +103,20 @@ export default async function AdminDashboardPage() {
     const p = Array.isArray(o.payments) ? o.payments[0] : null;
     return isPaymentSettled(p?.payment_status);
   });
-  const paidRevenue = paidOrders.reduce((sum, o) => sum + Number(o.total || 0), 0);
-  const recentRows = allOrders.slice(0, 5).map(buildAdminOrderRowData);
+  const paidRevisionRevenue = paidRevisionInvoices.reduce(
+    (sum, inv) => sum + Number(inv.amount || 0),
+    0
+  );
+  const paidRevenue =
+    paidOrders.reduce((sum, o) => sum + Number(o.total || 0), 0) + paidRevisionRevenue;
+  const recentRows = allOrders.slice(0, 5).map((o) => {
+    const rev = revisionFeeByOrderId.get(o.id);
+    return buildAdminOrderRowData({
+      ...o,
+      revision_fee: rev?.fee ?? 0,
+      revision_fee_count: rev?.count ?? 0,
+    });
+  });
 
   const orderSeries = audit.monthlyTrend.map((b) => b.orderCount);
   const unpaidSeries = audit.monthlyTrend.map((b) => b.unpaidCount);
@@ -186,7 +219,12 @@ export default async function AdminDashboardPage() {
             <p className="mt-1.5 text-2xl font-semibold tabular-nums text-charcoal">
               {formatRupiah(paidRevenue)}
             </p>
-            <p className="mt-1 text-xs text-muted">{paidOrders.length} lunas</p>
+            <p className="mt-1 text-xs text-muted">
+              {paidOrders.length} pesanan lunas
+              {paidRevisionInvoices.length > 0
+                ? ` · ${paidRevisionInvoices.length} revisi`
+                : ""}
+            </p>
           </div>
           <Sparkline
             id="kpi-spark-revenue"

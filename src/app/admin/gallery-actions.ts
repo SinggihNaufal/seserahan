@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath, revalidateTag } from "next/cache";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth/guards";
 import { getAdminCatalogFilters } from "@/lib/data/filters";
@@ -182,12 +183,7 @@ export async function saveGalleryItemAction(
   });
 
   revalidateGalleryPaths();
-  return {
-    status: "success",
-    message: id
-      ? "Detail material & suasana berhasil diperbarui."
-      : "Foto detail material & suasana berhasil ditambahkan.",
-  };
+  redirect(`/admin/galeri?saved=${id ? "updated" : "created"}`);
 }
 
 export async function toggleGalleryItemActiveAction(

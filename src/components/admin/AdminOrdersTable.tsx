@@ -52,12 +52,16 @@ export interface AdminRawOrderRow {
   return_date?: string | null;
   return_status?: string | null;
   damage_fee?: number | null;
+  revision_fee?: number | null;
+  revision_fee_count?: number | null;
   created_at: string;
   updated_at?: string | null;
   order_items?:
     | {
         id?: string;
+        product_name_snapshot?: string | null;
         quantity?: number;
+        line_total?: number | null;
         product_type_snapshot?: string | null;
         custom_details?: Record<string, string | number | boolean | null> | null;
       }[]
@@ -129,6 +133,9 @@ export function buildAdminOrderRowData(order: AdminRawOrderRow) {
     paymentStatus,
     paymentIsDemo,
     damageFee: Number(order.damage_fee || 0),
+    revisionFee: Math.max(0, Number(order.revision_fee || 0)),
+    revisionFeeCount: Math.max(0, Number(order.revision_fee_count || 0)),
+    grandTotal: Number(order.total || 0) + Math.max(0, Number(order.revision_fee || 0)),
     singleStatus:
       digitalServiceStatus ?? seserahanServiceStatus ?? (order.order_status as OrderStatus),
   };
@@ -145,7 +152,7 @@ export function AdminOrdersTable({
 }) {
   return (
     <>
-      <div className="hidden overflow-hidden rounded-[14px] border border-border bg-paper md:block">
+      <div className="hidden overflow-hidden rounded-[14px] border border-border bg-paper xl:block">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-border bg-ivory text-[11px] font-semibold tracking-[0.08em] text-muted uppercase">
@@ -276,8 +283,13 @@ export function AdminOrdersTable({
 
                     <td className="px-4 py-3.5 text-right whitespace-nowrap tabular-nums">
                       <p className="font-semibold text-charcoal">
-                        {formatRupiah(Number(row.order.total))}
+                        {formatRupiah(row.grandTotal)}
                       </p>
+                      {row.revisionFee > 0 ? (
+                        <p className="mt-0.5 text-[11px] text-muted">
+                          Termasuk {row.revisionFeeCount}x revisi ({formatRupiah(row.revisionFee)})
+                        </p>
+                      ) : null}
                       <div className="mt-1 flex justify-end">
                         <PaymentStatusBadge
                           status={row.paymentStatus}
@@ -293,7 +305,7 @@ export function AdminOrdersTable({
                         href={`/admin/pesanan/${row.order.id}`}
                         className="mt-1 inline-block text-xs font-medium text-deep-sage hover:underline"
                       >
-                        Detail ↗
+                        Detail
                       </Link>
                     </td>
                   </tr>
@@ -304,7 +316,7 @@ export function AdminOrdersTable({
         </div>
       </div>
 
-      <div className="space-y-3 md:hidden">
+      <div className="space-y-3 xl:hidden">
         {rows.map((row) => {
           const showDigital =
             tipe === "undangan_digital" || (!tipe && row.hasDigital);
@@ -324,9 +336,16 @@ export function AdminOrdersTable({
                     {formatShortDate(row.order.created_at)}
                   </p>
                 </div>
-                <p className="shrink-0 font-semibold tabular-nums text-charcoal">
-                  {formatRupiah(Number(row.order.total))}
-                </p>
+                <div className="shrink-0 text-right">
+                  <p className="font-semibold tabular-nums text-charcoal">
+                    {formatRupiah(row.grandTotal)}
+                  </p>
+                  {row.revisionFee > 0 ? (
+                    <p className="text-[11px] tabular-nums text-muted">
+                      +{formatRupiah(row.revisionFee)} revisi
+                    </p>
+                  ) : null}
+                </div>
               </div>
 
               <p className="text-xs text-muted">
@@ -375,7 +394,7 @@ export function AdminOrdersTable({
                   status={row.paymentStatus}
                   isDemo={row.paymentIsDemo}
                 />
-                <span className="text-xs font-medium text-deep-sage">Lihat Detail ↗</span>
+                <span className="text-xs font-medium text-deep-sage">Lihat Detail</span>
               </div>
             </Link>
           );

@@ -28,8 +28,9 @@ export function ProductDeleteButton({
     <>
       <button
         type="button"
+        disabled={pending}
         onClick={() => setOpen(true)}
-        className="inline-flex min-h-[36px] items-center rounded-full border border-danger/70 bg-danger-bg px-3 text-xs font-medium text-danger-ink transition-colors hover:border-danger hover:bg-danger-bg-hover"
+        className="inline-flex min-h-[44px] items-center rounded-full border border-danger/70 bg-danger-bg px-3 text-xs font-medium text-danger-ink transition-colors hover:border-danger hover:bg-danger-bg-hover disabled:opacity-50 sm:min-h-[36px]"
       >
         Hapus
       </button>
@@ -41,7 +42,9 @@ export function ProductDeleteButton({
         destructive
         pending={pending}
         onConfirm={handleConfirm}
-        onCancel={() => setOpen(false)}
+        onCancel={() => {
+          if (!pending) setOpen(false);
+        }}
       />
     </>
   );

@@ -147,7 +147,7 @@ export default async function HomePage() {
                     {getCatalogFilterByKey(lookbookFeature.filterKey, catalogFilters) ? (
                       <Link
                         href={lookbookFeature.ctaHref}
-                        className="rounded-full border border-border bg-ivory px-2.5 py-0.5 text-[10px] font-medium text-deep-sage transition-colors hover:border-deep-sage"
+                        className="inline-flex min-h-[28px] items-center rounded-full border border-border bg-ivory px-2.5 py-1 text-[10px] font-medium text-deep-sage transition-colors hover:border-deep-sage"
                       >
                         {getCatalogFilterByKey(lookbookFeature.filterKey, catalogFilters)!.label}
                       </Link>
@@ -220,7 +220,7 @@ export default async function HomePage() {
                     {getCatalogFilterByKey(lookbookWide.filterKey, catalogFilters) ? (
                       <Link
                         href={lookbookWide.ctaHref}
-                        className="rounded-full border border-border bg-ivory px-2.5 py-0.5 text-[10px] font-medium text-deep-sage transition-colors hover:border-deep-sage"
+                        className="inline-flex min-h-[28px] items-center rounded-full border border-border bg-ivory px-2.5 py-1 text-[10px] font-medium text-deep-sage transition-colors hover:border-deep-sage"
                       >
                         {getCatalogFilterByKey(lookbookWide.filterKey, catalogFilters)!.label}
                       </Link>

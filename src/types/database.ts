@@ -28,6 +28,31 @@ export type PaymentStatus =
   | "expired"
   | "refunded";
 
+export type InvitationRevisionStatus =
+  | "requested"
+  | "invoice_sent"
+  | "paid"
+  | "completed"
+  | "cancelled";
+
+export interface InvitationRevision {
+  id: string;
+  order_id: string;
+  user_id: string;
+  revision_number: number;
+  is_paid_extra: boolean;
+  fee_amount: number;
+  invoice_number: string | null;
+  request_note: string;
+  admin_note: string | null;
+  status: InvitationRevisionStatus;
+  invoice_sent_at: string | null;
+  paid_at: string | null;
+  completed_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface Profile {
   id: string;
   full_name: string;

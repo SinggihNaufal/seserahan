@@ -6,6 +6,7 @@ import { InvitationRevisionBox } from "@/components/account/InvitationRevisionBo
 import { OrderCompleteButton } from "@/components/account/OrderCompleteButton";
 import { requireUser } from "@/lib/auth/guards";
 import { syncSingleAutoCompletedOrder } from "@/lib/data/autoComplete";
+import { listOrderInvitationRevisions } from "@/lib/data/invitationRevisions";
 import { createClient } from "@/lib/supabase/server";
 import {
   extractOrderDetailSummary,
@@ -13,8 +14,12 @@ import {
   formatDateId,
   formatRupiah,
   getDigitalDeliveryStatus,
+  getInvitationRevisionStatusMeta,
   getOrderAutoCompleteInfo,
   getOrderServiceScope,
+  isInvitationRevisionOpen,
+  MAX_FREE_REVISIONS,
+  summarizeOrderRevisionFees,
 } from "@/lib/domain/orders";
 import {
   PaymentStatusBadge,
@@ -61,6 +66,17 @@ export default async function AccountOrderDetailPage({
   const items = (Array.isArray(order.order_items) ? order.order_items : []) as OrderItem[];
   const payment = Array.isArray(order.payments) ? order.payments[0] : null;
   const detail = extractOrderDetailSummary(items);
+  const { revisions: orderRevisions } = detail.hasDigital
+    ? await listOrderInvitationRevisions(order.id)
+    : { revisions: [] };
+  const revFees = summarizeOrderRevisionFees(orderRevisions);
+  const grandTotal = Number(order.total) + revFees.paidFee;
+  const openRevision =
+    orderRevisions.find((r) => isInvitationRevisionOpen(r.status)) ?? null;
+  const awaitingInvoicePayment =
+    openRevision?.status === "invoice_sent" && openRevision.invoice_number
+      ? openRevision
+      : null;
   const scope = getOrderServiceScope(detail.hasSeserahan, detail.hasDigital);
   const lifecycles = extractOrderServiceLifecycles(
     order.order_status as OrderStatus,
@@ -105,6 +121,10 @@ export default async function AccountOrderDetailPage({
   const showStandaloneEventDate = !detail.invitation.akadDate && Boolean(order.event_date);
   const liveUrl = detail.invitationDelivery.liveUrl;
 
+  const headerReadyServices = liveUrl
+    ? readyServices.filter((svc) => svc.type !== "undangan_digital")
+    : readyServices;
+
   const tabs: OrderTabItem[] = [
     {
       id: "produk",
@@ -115,6 +135,9 @@ export default async function AccountOrderDetailPage({
             items={items}
             total={Number(order.total)}
             damageFee={damageFee}
+            revisionFee={revFees.paidFee}
+            paidRevisionCount={revFees.paidCount}
+            unpaidRevisionFee={revFees.unpaidFee}
             totalLabel="Total Pesanan"
           />
 
@@ -126,7 +149,7 @@ export default async function AccountOrderDetailPage({
             {paymentStatus === "unpaid" && orderStatus !== "cancelled" ? (
               <Link
                 href={`/pembayaran/${encodeURIComponent(order.order_number)}`}
-                className="button-primary !min-h-[38px] !py-1.5 text-xs"
+                className="button-primary !py-2 sm:!min-h-[38px] sm:!py-1.5 text-xs"
               >
                 Bayar Sekarang
               </Link>
@@ -144,6 +167,7 @@ export default async function AccountOrderDetailPage({
     const digitalCanConfirm =
       paymentStatus !== "unpaid" &&
       Boolean(liveUrl) &&
+      !openRevision &&
       (digitalStatusVal === "ready" ||
         (digitalStatusVal === "in_progress" && !detail.invitationDelivery.userRevisionRequest));
     const digitalAutoInfo =
@@ -151,34 +175,61 @@ export default async function AccountOrderDetailPage({
         ? getOrderAutoCompleteInfo("ready", lifecycles.undangan_digital?.readyAt)
         : null;
     const autoCompleteText = digitalAutoInfo
-      ? `Klik Konfirmasi Pesanan jika undangan sudah sesuai, atau Ajukan Revisi jika perlu perbaikan. Jika tidak ada aksi, pesanan otomatis selesai pada ${formatDateId(digitalAutoInfo.deadlineIso, true)} (${digitalAutoInfo.remainingLabel}).`
+      ? `Klik Konfirmasi Pesanan Selesai jika undangan sudah sesuai, atau Ajukan Revisi jika perlu perbaikan. Jika tidak ada aksi, pesanan otomatis selesai pada ${formatDateId(digitalAutoInfo.deadlineIso, true)} (${digitalAutoInfo.remainingLabel}).`
       : null;
+
+    const digitalBadgeMeta = digitalIsCancelled
+      ? { label: "Dibatalkan", cls: "bg-danger-bg text-danger-ink" }
+      : paymentStatus === "unpaid"
+        ? { label: "Menunggu Pembayaran", cls: "bg-warning-bg text-warning-ink" }
+        : digitalIsCompleted
+          ? { label: "Selesai", cls: "bg-success-bg text-success-ink" }
+          : openRevision
+            ? (() => {
+                const m = getInvitationRevisionStatusMeta(
+                  openRevision.status,
+                  openRevision.is_paid_extra
+                );
+                return {
+                  label:
+                    openRevision.status === "paid" ||
+                    (!openRevision.is_paid_extra && openRevision.status === "requested")
+                      ? "Revisi Sedang Dikerjakan"
+                      : m.label,
+                  cls:
+                    m.tone === "success"
+                      ? "bg-success-bg text-success-ink"
+                      : m.tone === "danger"
+                        ? "bg-danger-bg text-danger-ink"
+                        : "bg-warning-bg text-warning-ink",
+                };
+              })()
+            : liveUrl
+              ? { label: "Link Website Siap", cls: "bg-success-bg text-success-ink" }
+              : digitalStatusVal === "confirmed"
+                ? { label: "Data Diterima", cls: "bg-warning-bg text-warning-ink" }
+                : { label: "Sedang Dikerjakan", cls: "bg-warning-bg text-warning-ink" };
 
     tabs.push({
       id: "undangan",
       label: "Undangan Digital",
-      dot: Boolean(liveUrl),
+      dot: Boolean(liveUrl || awaitingInvoicePayment),
       content: (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span
-              className={`status-badge ${
-                liveUrl ? "bg-success-bg text-success-ink" : "bg-warning-bg text-warning-ink"
-              }`}
-            >
-              {liveUrl ? "Link Website Siap" : "Sedang Dikerjakan"}
+            <span className={`status-badge ${digitalBadgeMeta.cls}`}>
+              {digitalBadgeMeta.label}
             </span>
             <p className="text-xs text-muted">
-              Revisi:{" "}
+              Revisi gratis:{" "}
               <strong className="text-charcoal">
-                {detail.invitationDelivery.revisionsUsed}/{detail.invitationDelivery.revisionQuota}
+                {detail.invitationDelivery.revisionsUsed}/{MAX_FREE_REVISIONS}
               </strong>{" "}
               (sisa{" "}
-              {Math.max(
-                0,
-                detail.invitationDelivery.revisionQuota - detail.invitationDelivery.revisionsUsed
-              )}
-              )
+              {Math.max(0, MAX_FREE_REVISIONS - detail.invitationDelivery.revisionsUsed)})
+              {detail.invitationDelivery.paidRevisionsUsed > 0
+                ? ` · Tambahan berbayar: ${detail.invitationDelivery.paidRevisionsUsed}x`
+                : ""}
             </p>
           </div>
 
@@ -198,6 +249,28 @@ export default async function AccountOrderDetailPage({
                 <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
               </a>
             </div>
+          ) : digitalIsCancelled ? (
+            <p className="rounded-xl bg-danger-bg px-4 py-3 text-sm text-danger-ink">
+              Pesanan undangan digital ini telah dibatalkan.
+            </p>
+          ) : paymentStatus === "unpaid" ? (
+            <div className="flex flex-col items-start justify-between gap-3 rounded-xl bg-ivory p-4 sm:flex-row sm:items-center">
+              <p className="text-sm leading-relaxed text-muted">
+                Selesaikan pembayaran QRIS terlebih dahulu agar admin dapat mulai mengerjakan
+                website undangan Anda.
+              </p>
+              <Link
+                href={`/pembayaran/${encodeURIComponent(order.order_number)}`}
+                className="button-primary shrink-0 !py-2 sm:!min-h-[38px] sm:!py-1.5 text-xs"
+              >
+                Bayar Sekarang
+              </Link>
+            </div>
+          ) : digitalStatusVal === "confirmed" ? (
+            <p className="text-sm leading-relaxed text-muted">
+              Pembayaran telah diterima. Admin segera mulai merakit website undangan berdasarkan
+              data acara Anda.
+            </p>
           ) : (
             <p className="text-sm leading-relaxed text-muted">
               Admin sedang menyiapkan website undangan berdasarkan data acara Anda. Link jadi akan
@@ -206,7 +279,7 @@ export default async function AccountOrderDetailPage({
           )}
 
           {detail.invitationDelivery.adminNote ? (
-            <p className="rounded-xl bg-ivory px-4 py-3 text-sm whitespace-pre-line text-charcoal">
+            <p className="rounded-xl bg-ivory px-4 py-3 text-sm whitespace-pre-line break-words text-charcoal">
               <span className="block text-xs font-medium text-muted">Catatan Admin</span>
               {detail.invitationDelivery.adminNote}
             </p>
@@ -215,10 +288,11 @@ export default async function AccountOrderDetailPage({
           {liveUrl ? (
             <InvitationRevisionBox
               orderNumber={order.order_number}
-              revisionQuota={detail.invitationDelivery.revisionQuota}
+              revisionQuota={MAX_FREE_REVISIONS}
               revisionsUsed={detail.invitationDelivery.revisionsUsed}
               pendingRequest={detail.invitationDelivery.userRevisionRequest}
               pendingRequestedAt={detail.invitationDelivery.userRevisionRequestedAt}
+              revisions={orderRevisions}
               isCompleted={digitalIsCompleted}
               isCancelled={digitalIsCancelled}
               canConfirm={digitalCanConfirm}
@@ -228,7 +302,7 @@ export default async function AccountOrderDetailPage({
 
           {detail.invitation.hasAny ? (
             <details className="group border-t border-border pt-3">
-              <summary className="flex min-h-[40px] cursor-pointer list-none items-center justify-between gap-2 text-sm font-medium text-charcoal [&::-webkit-details-marker]:hidden">
+              <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-2 text-sm font-medium text-charcoal [&::-webkit-details-marker]:hidden">
                 <span>Data mempelai &amp; acara yang diisi</span>
                 <ChevronDown
                   className="h-4 w-4 text-muted transition-transform duration-200 group-open:rotate-180"
@@ -342,7 +416,7 @@ export default async function AccountOrderDetailPage({
           ) : null}
           <div className="sm:col-span-2">
             <dt className="text-xs text-muted">Catatan</dt>
-            <dd className="mt-0.5 whitespace-pre-line text-charcoal">
+            <dd className="mt-0.5 whitespace-pre-line break-words text-charcoal">
               {order.customer_note || "Tidak ada catatan."}
             </dd>
           </div>
@@ -358,7 +432,7 @@ export default async function AccountOrderDetailPage({
     <div className="space-y-5">
       <Link
         href="/akun/pesanan"
-        className="inline-flex min-h-[40px] items-center gap-2 text-sm font-medium text-muted hover:text-charcoal"
+        className="inline-flex min-h-[44px] items-center gap-2 text-sm font-medium text-muted hover:text-charcoal"
       >
         <ArrowLeft className="h-4 w-4" aria-hidden="true" />
         Kembali ke daftar pesanan
@@ -367,7 +441,7 @@ export default async function AccountOrderDetailPage({
       <OrderDetailWorkspace
         orderNumber={order.order_number}
         subtitle={`${formatDateId(order.created_at, true)} · ${items.length} produk (${detail.totalUnits} unit)`}
-        totalFormatted={formatRupiah(Number(order.total))}
+        totalFormatted={formatRupiah(grandTotal)}
         orderStatus={orderStatus}
         paymentStatus={paymentStatus}
         paymentIsDemo={Boolean(payment?.is_demo)}
@@ -380,16 +454,16 @@ export default async function AccountOrderDetailPage({
           paymentStatus === "unpaid" && orderStatus !== "cancelled" ? (
             <Link
               href={`/pembayaran/${encodeURIComponent(order.order_number)}`}
-              className="button-primary !min-h-[38px] !py-1.5 text-xs"
+              className="button-primary sm:!min-h-[38px] sm:!py-1.5 text-xs"
             >
               Bayar Sekarang
             </Link>
-          ) : liveUrl ? (
+          ) : !detail.hasDigital && liveUrl ? (
             <a
               href={liveUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="button-primary !min-h-[38px] !py-1.5 text-xs"
+              className="button-primary sm:!min-h-[38px] sm:!py-1.5 text-xs"
             >
               <span>Buka Undangan</span>
               <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
@@ -397,33 +471,52 @@ export default async function AccountOrderDetailPage({
           ) : null
         }
         headerNotice={
-          readyServices.length > 0 && paymentStatus !== "unpaid" ? (
+          awaitingInvoicePayment || (headerReadyServices.length > 0 && paymentStatus !== "unpaid") ? (
             <div className="mt-4 space-y-2.5">
-              {readyServices.map((svc) => (
-                <div
-                  key={svc.type}
-                  className="flex flex-col items-start justify-between gap-3 rounded-xl border border-border bg-ivory px-4 py-3 sm:flex-row sm:items-center"
-                >
+              {awaitingInvoicePayment ? (
+                <div className="flex flex-col items-start justify-between gap-3 rounded-xl border border-warning/70 bg-warning-bg px-4 py-3 sm:flex-row sm:items-center">
                   <p className="text-xs leading-relaxed text-charcoal">
-                    Admin sudah menandai <strong>{svc.heading}</strong> selesai. Klik{" "}
-                    <strong>{svc.buttonLabel}</strong> jika semuanya sudah sesuai.
-                    {svc.autoInfo ? (
-                      <>
-                        {" "}
-                        Otomatis selesai pada{" "}
-                        <strong>{formatDateId(svc.autoInfo.deadlineIso, true)}</strong> (
-                        {svc.autoInfo.remainingLabel}).
-                      </>
-                    ) : null}
+                    Admin telah mengirimkan invoice QRIS{" "}
+                    <strong>{awaitingInvoicePayment.invoice_number}</strong> sebesar{" "}
+                    <strong>{formatRupiah(awaitingInvoicePayment.fee_amount)}</strong> untuk revisi
+                    tambahan ke-{awaitingInvoicePayment.revision_number}. Selesaikan pembayaran agar
+                    revisi segera dikerjakan.
                   </p>
-                  <OrderCompleteButton
-                    orderNumber={order.order_number}
-                    serviceType={scope === "mixed" ? svc.type : undefined}
-                    label={scope === "mixed" ? svc.buttonLabel : "Pesanan Selesai"}
-                    className="button-primary shrink-0 !min-h-[38px] !py-1.5 text-xs"
-                  />
+                  <Link
+                    href={`/pembayaran/revisi/${encodeURIComponent(awaitingInvoicePayment.invoice_number!)}`}
+                    className="button-primary shrink-0 sm:!min-h-[38px] sm:!py-1.5 text-xs"
+                  >
+                    Bayar Invoice QRIS
+                  </Link>
                 </div>
-              ))}
+              ) : null}
+              {headerReadyServices.length > 0 && paymentStatus !== "unpaid"
+                ? headerReadyServices.map((svc) => (
+                    <div
+                      key={svc.type}
+                      className="flex flex-col items-start justify-between gap-3 rounded-xl border border-border bg-ivory px-4 py-3 sm:flex-row sm:items-center"
+                    >
+                      <p className="text-xs leading-relaxed text-charcoal">
+                        Admin sudah menandai <strong>{svc.heading}</strong> selesai. Klik{" "}
+                        <strong>{svc.buttonLabel}</strong> jika semuanya sudah sesuai.
+                        {svc.autoInfo ? (
+                          <>
+                            {" "}
+                            Otomatis selesai pada{" "}
+                            <strong>{formatDateId(svc.autoInfo.deadlineIso, true)}</strong> (
+                            {svc.autoInfo.remainingLabel}).
+                          </>
+                        ) : null}
+                      </p>
+                      <OrderCompleteButton
+                        orderNumber={order.order_number}
+                        serviceType={scope === "mixed" ? svc.type : undefined}
+                        label={scope === "mixed" ? svc.buttonLabel : "Pesanan Selesai"}
+                        className="button-primary shrink-0 sm:!min-h-[38px] sm:!py-1.5 text-xs"
+                      />
+                    </div>
+                  ))
+                : null}
             </div>
           ) : orderStatus === "completed" ? (
             <p className="mt-4 rounded-xl bg-success-bg px-4 py-2.5 text-xs font-medium text-success-ink">
@@ -436,6 +529,11 @@ export default async function AccountOrderDetailPage({
           ) : null
         }
         primaryTabs={tabs}
+        primaryDefaultTabId={
+          detail.hasDigital && (Boolean(liveUrl) || Boolean(awaitingInvoicePayment))
+            ? "undangan"
+            : "produk"
+        }
         primaryAriaLabel="Detail pesanan"
       />
     </div>

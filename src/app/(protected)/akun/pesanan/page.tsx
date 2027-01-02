@@ -4,6 +4,10 @@ import { ExternalLink } from "lucide-react";
 import { OrderCompleteButton } from "@/components/account/OrderCompleteButton";
 import { requireUser } from "@/lib/auth/guards";
 import { syncAutoCompletedOrders } from "@/lib/data/autoComplete";
+import {
+  isMissingRevisionsTableError,
+  listRevisionFeeSummaryByOrderIds,
+} from "@/lib/data/invitationRevisions";
 import { createClient } from "@/lib/supabase/server";
 import {
   extractOrderDetailSummary,
@@ -50,15 +54,41 @@ export default async function AccountOrdersPage({
   const { user, profile } = await requireUser("/akun/pesanan");
   const supabase = await createClient();
 
-  const { data: rawOrders, error } = await supabase
-    .from("orders")
-    .select(
-      "id, order_number, total, order_status, return_date, return_status, created_at, updated_at, order_items(id, product_name_snapshot, variant_name_snapshot, product_type_snapshot, quantity, custom_details), payments(payment_status, is_demo)"
-    )
-    .eq("user_id", user.id)
-    .order("created_at", { ascending: false });
+  const [{ data: rawOrders, error }, pendingRevRes] = await Promise.all([
+    supabase
+      .from("orders")
+      .select(
+        "id, order_number, total, order_status, return_date, return_status, created_at, updated_at, order_items(id, product_name_snapshot, variant_name_snapshot, product_type_snapshot, quantity, custom_details), payments(payment_status, is_demo)"
+      )
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false }),
+    supabase
+      .from("invitation_revisions")
+      .select("order_id, invoice_number, fee_amount, revision_number")
+      .eq("user_id", user.id)
+      .eq("status", "invoice_sent"),
+  ]);
+
+  const awaitingInvoiceByOrderId = new Map<
+    string,
+    { invoice_number: string; fee_amount: number; revision_number: number }
+  >();
+  if (!isMissingRevisionsTableError(pendingRevRes.error) && Array.isArray(pendingRevRes.data)) {
+    for (const row of pendingRevRes.data) {
+      if (row.order_id && row.invoice_number) {
+        awaitingInvoiceByOrderId.set(String(row.order_id), {
+          invoice_number: String(row.invoice_number),
+          fee_amount: Math.max(0, Number(row.fee_amount || 0)),
+          revision_number: Math.max(1, Number(row.revision_number || 4)),
+        });
+      }
+    }
+  }
 
   const allOrders = await syncAutoCompletedOrders(rawOrders ?? []);
+  const revisionFeesByOrderId = await listRevisionFeeSummaryByOrderIds(
+    allOrders.map((o) => o.id)
+  );
   const waitingOrders = allOrders.filter(
     (o) => o.order_status === "pending_payment" || o.order_status === "payment_submitted"
   );
@@ -229,6 +259,10 @@ export default async function AccountOrdersPage({
             const productTitle = firstItem?.product_name_snapshot || "Pesanan Produk";
             const extraCount = Math.max(0, rawItems.length - 1);
             const liveUrl = detail.invitationDelivery.liveUrl;
+            const awaitingInvoice =
+              order.order_status !== "cancelled" && order.order_status !== "completed"
+                ? awaitingInvoiceByOrderId.get(order.id) ?? null
+                : null;
             const readyActions = (
               [
                 lifecycles.undangan_digital?.status === "ready"
@@ -319,7 +353,12 @@ export default async function AccountOrdersPage({
                       {firstItem?.variant_name_snapshot || "Paket Standar"} · {detail.totalUnits}{" "}
                       unit
                     </p>
-                    {readyActions.length > 0 ? (
+                    {awaitingInvoice ? (
+                      <p className="mt-1.5 text-xs font-medium text-warning-ink">
+                        Invoice revisi QRIS {awaitingInvoice.invoice_number} (
+                        {formatRupiah(awaitingInvoice.fee_amount)}) menunggu pembayaran.
+                      </p>
+                    ) : readyActions.length > 0 ? (
                       <p className="mt-1.5 text-xs font-medium text-deep-sage">
                         Menunggu konfirmasi selesai Anda
                         {readyActions[0]?.autoInfo
@@ -343,13 +382,29 @@ export default async function AccountOrdersPage({
                   <div className="shrink-0 sm:text-right">
                     <p className="text-xs text-muted">Total</p>
                     <p className="text-lg font-semibold tabular-nums text-charcoal">
-                      {formatRupiah(Number(order.total))}
+                      {formatRupiah(
+                        Number(order.total) +
+                          (revisionFeesByOrderId.get(order.id)?.paidFee ?? 0)
+                      )}
                     </p>
+                    {(revisionFeesByOrderId.get(order.id)?.paidFee ?? 0) > 0 ? (
+                      <p className="text-[11px] tabular-nums text-muted">
+                        Termasuk {revisionFeesByOrderId.get(order.id)!.paidCount}x revisi (
+                        {formatRupiah(revisionFeesByOrderId.get(order.id)!.paidFee)})
+                      </p>
+                    ) : null}
                   </div>
                 </div>
 
                 <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border px-5 py-3">
-                  {paymentStatus === "unpaid" && order.order_status !== "cancelled" ? (
+                  {awaitingInvoice ? (
+                    <Link
+                      href={`/pembayaran/revisi/${encodeURIComponent(awaitingInvoice.invoice_number)}`}
+                      className="button-primary text-sm"
+                    >
+                      Bayar Invoice Revisi
+                    </Link>
+                  ) : paymentStatus === "unpaid" && order.order_status !== "cancelled" ? (
                     <Link
                       href={`/pembayaran/${encodeURIComponent(order.order_number)}`}
                       className="button-primary text-sm"

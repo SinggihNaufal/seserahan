@@ -27,7 +27,7 @@ export function ProductFeaturedToggle({
       disabled={pending}
       onClick={handleClick}
       aria-pressed={isFeatured}
-      className={`inline-flex min-h-[36px] items-center rounded-full border px-3 text-xs font-medium transition-colors ${
+      className={`inline-flex min-h-[44px] items-center rounded-full border px-3 text-xs font-medium transition-colors disabled:opacity-50 sm:min-h-[36px] ${
         isFeatured
           ? "border-deep-sage bg-deep-sage text-paper hover:bg-deep-sage-hover"
           : "border-button-secondary-border bg-button-secondary text-button-secondary-ink hover:border-button-secondary-border-hover hover:bg-button-secondary-hover"

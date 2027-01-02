@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { ExternalLink } from "lucide-react";
 import { updateOrderStatusAction } from "@/app/admin/actions";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { OrderStatusBadge } from "@/components/ui/OrderStatusBadge";
@@ -10,16 +11,11 @@ import {
   formatDateId,
   getOrderAutoCompleteInfo,
   getOrderStatusLabel,
+  ORDER_COMPLETED_BY_LABELS,
   type OrderServiceLifecycles,
   type ServiceLifecycleState,
 } from "@/lib/domain/orders";
 import type { OrderStatus, ProductType, ReturnStatus } from "@/types/database";
-
-const COMPLETED_BY_LABELS: Record<string, string> = {
-  customer: "Dikonfirmasi oleh pembeli",
-  auto_3_days: "Selesai otomatis setelah 3 hari",
-  admin: "Diselesaikan oleh admin",
-};
 
 const SERVICE_COPY: Record<
   ProductType,
@@ -47,7 +43,7 @@ const SERVICE_COPY: Record<
     startButton: "Mulai Hias di Lokasi",
     startTitle: "Mulai Hias di Lokasi?",
     startTarget: "Hias di Lokasi",
-    readyButton: "Selesai Hias & Sewa (Tunggu Pembeli)",
+    readyButton: "Selesai Hias dan Sewa (Tunggu Pembeli)",
     readyTitle: "Tandai Hias dan Sewa Selesai?",
     readyTarget: "Menunggu Konfirmasi Pembeli",
   },
@@ -59,6 +55,8 @@ export function OrderStatusUpdater({
   orderStatus,
   lifecycles,
   hasLiveUrl = false,
+  liveUrl = "",
+  hasPendingRevision = false,
   returnStatus = "not_applicable",
 }: {
   orderId: string;
@@ -66,6 +64,8 @@ export function OrderStatusUpdater({
   orderStatus: OrderStatus;
   lifecycles: OrderServiceLifecycles;
   hasLiveUrl?: boolean;
+  liveUrl?: string;
+  hasPendingRevision?: boolean;
   returnStatus?: ReturnStatus;
 }) {
   const router = useRouter();
@@ -155,15 +155,17 @@ export function OrderStatusUpdater({
           {services.map(({ type, state }) => {
             const copy = SERVICE_COPY[type];
             const autoInfo = getOrderAutoCompleteInfo(state.status, state.readyAt);
-            const warningMessage =
-              type === "undangan_digital" && state.status === "in_progress" && !hasLiveUrl
-                ? "Link website undangan belum dikirim di tab Link Undangan."
-                : type === "seserahan" &&
-                    state.status === "in_progress" &&
-                    returnStatus !== "returned" &&
-                    returnStatus !== "not_applicable"
-                  ? "Properti seserahan belum ditandai kembali di tab Hias & Sewa."
-                  : null;
+            const digitalMissingLink =
+              type === "undangan_digital" && state.status === "in_progress" && !hasLiveUrl;
+            const digitalBlockedByRevision =
+              type === "undangan_digital" &&
+              state.status === "in_progress" &&
+              hasPendingRevision;
+            const seserahanWarning =
+              type === "seserahan" &&
+              state.status === "in_progress" &&
+              returnStatus !== "returned" &&
+              returnStatus !== "not_applicable";
 
             return (
               <section key={type} className="space-y-3 py-4 first:pt-0 last:pb-0">
@@ -192,6 +194,13 @@ export function OrderStatusUpdater({
                     >
                       {copy.startButton}
                     </button>
+                    {type === "undangan_digital" ? (
+                      <p className="text-xs leading-relaxed text-muted">
+                        Anda juga bisa langsung mengirim tautan di tab{" "}
+                        <strong className="text-charcoal">Link Undangan</strong> untuk otomatis
+                        masuk tahap Konfirmasi Pembeli.
+                      </p>
+                    ) : null}
                     <button
                       type="button"
                       disabled={pending}
@@ -214,27 +223,45 @@ export function OrderStatusUpdater({
 
                 {state.status === "in_progress" ? (
                   <div className="space-y-2.5">
-                    {warningMessage ? (
+                    {digitalMissingLink ? (
+                      <p className="rounded-xl border border-warning bg-warning-bg px-3.5 py-2.5 text-xs leading-relaxed text-warning-ink">
+                        Kirim link website undangan jadi di tab{" "}
+                        <strong>Link Undangan</strong> terlebih dahulu. Setelah link dikirim,
+                        status otomatis berubah menjadi{" "}
+                        <strong>Link Jadi · Konfirmasi Pembeli</strong>.
+                      </p>
+                    ) : digitalBlockedByRevision ? (
+                      <p className="rounded-xl border border-warning bg-warning-bg px-3.5 py-2.5 text-xs leading-relaxed text-warning-ink">
+                        Ada permintaan revisi aktif. Selesaikan revisi pada tab{" "}
+                        <strong>Link Undangan</strong> atau menu <strong>Revisi</strong> agar
+                        status otomatis kembali ke{" "}
+                        <strong>Link Jadi · Konfirmasi Pembeli</strong>.
+                      </p>
+                    ) : seserahanWarning ? (
                       <p className="rounded-xl border border-warning bg-warning-bg px-3.5 py-2.5 text-xs text-warning-ink">
-                        {warningMessage}
+                        Properti seserahan belum ditandai kembali di tab Hias &amp; Sewa.
                       </p>
                     ) : null}
-                    <button
-                      type="button"
-                      disabled={pending}
-                      onClick={() =>
-                        setConfirmTarget({
-                          status: "ready",
-                          serviceType: type,
-                          title: copy.readyTitle,
-                          description: `Status ${copy.heading} pada ${orderNumber} akan masuk ke tahap "${copy.readyTarget}". Pembeli dapat mengklik selesai, atau otomatis selesai dalam 3 hari.`,
-                          confirmLabel: "Ya, Tandai Selesai",
-                        })
-                      }
-                      className="button-primary w-full"
-                    >
-                      {copy.readyButton}
-                    </button>
+
+                    {!digitalMissingLink && !digitalBlockedByRevision ? (
+                      <button
+                        type="button"
+                        disabled={pending}
+                        onClick={() =>
+                          setConfirmTarget({
+                            status: "ready",
+                            serviceType: type,
+                            title: copy.readyTitle,
+                            description: `Status ${copy.heading} pada ${orderNumber} akan masuk ke tahap "${copy.readyTarget}". Pembeli dapat mengklik selesai, atau otomatis selesai dalam 3 hari.`,
+                            confirmLabel: "Ya, Tandai Selesai",
+                          })
+                        }
+                        className="button-primary w-full"
+                      >
+                        {copy.readyButton}
+                      </button>
+                    ) : null}
+
                     <button
                       type="button"
                       disabled={pending}
@@ -257,6 +284,20 @@ export function OrderStatusUpdater({
 
                 {state.status === "ready" ? (
                   <div className="space-y-2.5">
+                    {type === "undangan_digital" && liveUrl ? (
+                      <div className="rounded-xl border border-success/40 bg-success-bg/70 px-3.5 py-2.5 text-xs">
+                        <p className="font-medium text-success-ink">Link sudah terkirim</p>
+                        <a
+                          href={liveUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="mt-1 inline-flex items-center gap-1.5 break-all font-medium text-deep-sage underline underline-offset-4 hover:opacity-80"
+                        >
+                          <span>{liveUrl}</span>
+                          <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        </a>
+                      </div>
+                    ) : null}
                     <div className="rounded-xl bg-ivory px-3.5 py-2.5 text-xs leading-relaxed text-muted">
                       {autoInfo ? (
                         <>
@@ -292,8 +333,8 @@ export function OrderStatusUpdater({
                 {state.status === "completed" ? (
                   <p className="rounded-xl bg-success-bg px-3.5 py-2.5 text-xs font-medium text-success-ink">
                     Selesai
-                    {state.completedBy && COMPLETED_BY_LABELS[state.completedBy]
-                      ? ` (${COMPLETED_BY_LABELS[state.completedBy]})`
+                    {state.completedBy && ORDER_COMPLETED_BY_LABELS[state.completedBy]
+                      ? ` (${ORDER_COMPLETED_BY_LABELS[state.completedBy]})`
                       : ""}
                     .
                   </p>

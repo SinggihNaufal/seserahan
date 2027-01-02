@@ -1,4 +1,5 @@
 import "server-only";
+import { isMissingRevisionsTableError } from "@/lib/data/invitationRevisions";
 import {
   deriveOverallOrderStatus,
   extractOrderServiceLifecycles,
@@ -99,6 +100,32 @@ export async function syncAutoCompletedOrders<T extends AutoCompleteOrderCandida
       const plan = updatesByOrderId.get(order.id);
       if (!plan) continue;
 
+      if (plan.completedServices.has("undangan_digital")) {
+        const openCheck = await admin
+          .from("invitation_revisions")
+          .select("id")
+          .eq("order_id", order.id)
+          .in("status", ["requested", "invoice_sent", "paid"])
+          .limit(1);
+        if (!isMissingRevisionsTableError(openCheck.error) && openCheck.data && openCheck.data.length > 0) {
+          plan.completedServices.delete("undangan_digital");
+          const currentDigital = plan.allServices.get("undangan_digital");
+          if (currentDigital) plan.allServices.set("undangan_digital", "in_progress");
+          plan.overallStatus = deriveOverallOrderStatus(Array.from(plan.allServices.values()));
+          if (plan.completedServices.size === 0) continue;
+        }
+      }
+
+      // Optimistically guard order_status first so a concurrent revision or cancellation is never overwritten.
+      const { data: guardedOrders, error: orderErr } = await admin
+        .from("orders")
+        .update({ order_status: plan.overallStatus })
+        .eq("id", order.id)
+        .eq("order_status", order.order_status)
+        .select("id");
+
+      if (orderErr || !guardedOrders || guardedOrders.length === 0) continue;
+
       const items = Array.isArray(order.order_items) ? order.order_items : [];
       let itemFailed = false;
 
@@ -137,15 +164,7 @@ export async function syncAutoCompletedOrders<T extends AutoCompleteOrderCandida
       }
 
       if (itemFailed) continue;
-
-      const { error: orderErr } = await admin
-        .from("orders")
-        .update({ order_status: plan.overallStatus })
-        .eq("id", order.id);
-
-      if (!orderErr) {
-        appliedIds.add(order.id);
-      }
+      appliedIds.add(order.id);
     }
   }
 

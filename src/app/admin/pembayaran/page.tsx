@@ -8,6 +8,7 @@ import {
   type PaymentAnalyticsInput,
 } from "@/lib/domain/analytics";
 import { formatDateId, formatRupiah } from "@/lib/domain/orders";
+import { listPaidExtraRevisionInvoices } from "@/lib/data/invitationRevisions";
 import { getRevenueSharingConfig } from "@/lib/data/revenueSharing";
 import { getBusinessConfig } from "@/lib/supabase/env";
 import { PaymentAnalyticsReport } from "@/components/admin/PaymentAnalyticsReport";
@@ -34,17 +35,19 @@ export default async function AdminPaymentsPage({
 
   const supabase = await createClient();
 
-  const [{ data: payments, error: paymentsError }, revenueConfig] = await Promise.all([
-    supabase
-      .from("payments")
-      .select(
-        "id, order_id, amount, payment_status, is_demo, paid_at, created_at, order:orders(id, order_number, customer_name, order_status)"
-      )
-      .order("created_at", { ascending: false }),
-    getRevenueSharingConfig(),
-  ]);
+  const [{ data: payments, error: paymentsError }, revisionInvoicesRes, revenueConfig] =
+    await Promise.all([
+      supabase
+        .from("payments")
+        .select(
+          "id, order_id, amount, payment_status, is_demo, paid_at, created_at, order:orders(id, order_number, customer_name, order_status)"
+        )
+        .order("created_at", { ascending: false }),
+      listPaidExtraRevisionInvoices(),
+      getRevenueSharingConfig(),
+    ]);
 
-  const normalizedPayments = (payments ?? []).map((pay) => {
+  const orderPayments = (payments ?? []).map((pay) => {
     const ord = Array.isArray(pay.order) ? pay.order[0] : pay.order;
     return {
       ...pay,
@@ -53,11 +56,26 @@ export default async function AdminPaymentsPage({
       customerName: ord?.customer_name ? String(ord.customer_name) : "Customer",
       orderStatus: ord?.order_status ? String(ord.order_status) : null,
       method: "QRIS",
+      revisionId: undefined as string | undefined,
+      parentOrderNumber: undefined as string | undefined,
     } as PaymentAnalyticsInput & {
       orderId: string;
       is_demo?: boolean;
+      revisionId?: string;
+      parentOrderNumber?: string;
     };
   });
+
+  const normalizedPayments = [
+    ...orderPayments,
+    ...revisionInvoicesRes.invoices.map((inv) => ({
+      ...inv,
+      revisionId: inv.revisionId,
+      parentOrderNumber: inv.parentOrderNumber,
+    })),
+  ].sort(
+    (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+  );
 
   const report = buildPaymentPeriodReport(normalizedPayments, {
     period: params.periode,
@@ -183,7 +201,8 @@ export default async function AdminPaymentsPage({
                       <span className="text-xs text-muted uppercase">{pay.method || "QRIS"}</span>
                     </div>
                     <p className="mt-0.5 text-sm text-muted">
-                      {pay.customerName || "Customer"} ·{" "}
+                      {pay.customerName || "Customer"}
+                      {pay.parentOrderNumber ? ` · Pesanan ${pay.parentOrderNumber}` : ""} ·{" "}
                       {formatDateId(pay.paid_at || pay.created_at, true)}
                     </p>
                   </div>
@@ -206,6 +225,7 @@ export default async function AdminPaymentsPage({
                         paymentId={pay.id}
                         orderId={pay.orderId}
                         orderNumber={pay.orderNumber || "Pesanan"}
+                        revisionId={pay.revisionId}
                       />
                     ) : null}
                   </div>

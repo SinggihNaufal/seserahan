@@ -1,101 +1,58 @@
 "use client";
 
-import { useActionState, useRef, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import Image from "next/image";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { Search } from "lucide-react";
 import {
   deleteGalleryItemAction,
-  saveGalleryItemAction,
   toggleGalleryItemActiveAction,
 } from "@/app/admin/gallery-actions";
-import type { AdminActionState } from "@/app/admin/actions";
 import { CatalogFilterManager } from "@/components/admin/CatalogFilterManager";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { FilterPopover } from "@/components/ui/FilterPopover";
+import { useToast } from "@/components/ui/Toast";
 import type { ManagedGalleryItem } from "@/lib/data/gallery";
+import { buildGallerySummaryMetrics } from "@/lib/domain/analytics";
 import {
-  buildFilteredCatalogHref,
   getCatalogFiltersForCategory,
   resolveCatalogFilter,
   type ManagedCatalogFilter,
 } from "@/lib/domain/catalogFilters";
 import { isUnoptimizedImageUrl } from "@/lib/domain/orders";
-import type { ProductType } from "@/types/database";
-
-const initialState: AdminActionState = { status: "idle" };
-
-const STUDIO_PRESETS = [
-  { label: "Akrilik Cahaya", url: "/images/hero-sunlit-arch.jpg" },
-  { label: "Seri Kayu", url: "/images/hero-seserahan.jpg" },
-  { label: "Pita Sage", url: "/images/prod-seserahan-acrylic.jpg" },
-  { label: "Dusty Rose", url: "/images/prod-seserahan-wood.jpg" },
-  { label: "Undangan", url: "/images/cat-undangan.jpg" },
-  { label: "Cotton", url: "/images/hero-detail.jpg" },
-];
 
 export function GalleryManager({
   items,
   catalogFilters,
   migrationRequired,
+  saved,
 }: {
   items: ManagedGalleryItem[];
   catalogFilters: ManagedCatalogFilter[];
   migrationRequired: boolean;
+  saved?: string;
 }) {
+  const router = useRouter();
+  const { pushToast } = useToast();
   const [filter, setFilter] = useState<"semua" | "seserahan" | "undangan_digital">("semua");
   const [subFilter, setSubFilter] = useState("");
-  const [editing, setEditing] = useState<ManagedGalleryItem | null>(null);
-  const [formCategory, setFormCategory] = useState<ProductType>("seserahan");
-  const [formProductFilter, setFormProductFilter] = useState("");
-  const [imageUrl, setImageUrl] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"" | "tampil" | "disembunyikan">("");
+  const [searchQuery, setSearchQuery] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ManagedGalleryItem | null>(null);
-  const [rowMessage, setRowMessage] = useState<{ type: "success" | "error"; text: string } | null>(
-    null
-  );
   const [rowPending, startTransition] = useTransition();
-  const formRef = useRef<HTMLFormElement>(null);
-
-  const [state, formAction, pending] = useActionState(
-    async (prev: AdminActionState, formData: FormData) => {
-      const res = await saveGalleryItemAction(prev, formData);
-      if (res.status === "success") {
-        setEditing(null);
-        setFormCategory("seserahan");
-        setFormProductFilter("");
-        setImageUrl("");
-        formRef.current?.reset();
-      }
-      return res;
-    },
-    initialState
-  );
-
-  function startEdit(item: ManagedGalleryItem) {
-    setEditing(item);
-    setFormCategory(item.category);
-    setFormProductFilter(item.filterKey || "");
-    setImageUrl(item.image);
-    setRowMessage(null);
-    formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }
-
-  function cancelEdit() {
-    setEditing(null);
-    setFormCategory("seserahan");
-    setFormProductFilter("");
-    setImageUrl("");
-  }
 
   function handleToggle(item: ManagedGalleryItem) {
     setBusyId(item.id);
-    setRowMessage(null);
     startTransition(async () => {
       const res = await toggleGalleryItemActiveAction(item.id, !item.isActive);
-      setRowMessage({
-        type: res.status === "success" ? "success" : "error",
-        text: res.message || "",
-      });
+      pushToast(res.message || "", res.status === "success" ? "success" : "error");
       setBusyId(null);
+      if (res.status === "success") {
+        router.refresh();
+      }
     });
   }
 
@@ -103,52 +60,133 @@ export function GalleryManager({
     if (!deleteTarget) return;
     const target = deleteTarget;
     setBusyId(target.id);
-    setRowMessage(null);
     startTransition(async () => {
       const res = await deleteGalleryItemAction(target.id);
-      setRowMessage({
-        type: res.status === "success" ? "success" : "error",
-        text: res.message || "",
-      });
+      pushToast(res.message || "", res.status === "success" ? "success" : "error");
       setBusyId(null);
       setDeleteTarget(null);
+      if (res.status === "success") {
+        router.refresh();
+      }
     });
   }
 
-  const formFilterOptions = getCatalogFiltersForCategory(formCategory, catalogFilters);
-  const resolvedFormTargetHref = buildFilteredCatalogHref(
-    formCategory,
-    formProductFilter,
-    catalogFilters
-  );
-  const isFormDigital = formCategory === "undangan_digital";
+  function resetFilters() {
+    setFilter("semua");
+    setSubFilter("");
+    setStatusFilter("");
+    setSearchQuery("");
+  }
 
-  const listFilterOptions = getCatalogFiltersForCategory(
+  const filterScope =
     filter === "undangan_digital"
       ? "undangan_digital"
       : filter === "seserahan"
         ? "seserahan"
-        : "semua",
-    catalogFilters
-  );
-  const activeListSubFilter = resolveCatalogFilter(
-    filter === "undangan_digital"
-      ? "undangan_digital"
-      : filter === "seserahan"
-        ? "seserahan"
-        : "semua",
-    subFilter,
-    catalogFilters
-  );
+        : "semua";
+  const listFilterOptions = getCatalogFiltersForCategory(filterScope, catalogFilters);
+  const dedupedFilterOptions =
+    filterScope === "semua"
+      ? Array.from(new Map(listFilterOptions.map((opt) => [opt.key, opt])).values())
+      : listFilterOptions;
+  const activeListSubFilter = resolveCatalogFilter(filterScope, subFilter, catalogFilters);
+  const q = searchQuery.trim().toLowerCase();
 
   const visibleItems = items.filter((item) => {
     if (filter !== "semua" && item.category !== filter) return false;
     if (activeListSubFilter && item.filterKey !== activeListSubFilter.key) return false;
+    if (statusFilter === "tampil" && !item.isActive) return false;
+    if (statusFilter === "disembunyikan" && item.isActive) return false;
+    if (q) {
+      return (
+        item.title.toLowerCase().includes(q) ||
+        (item.palette || "").toLowerCase().includes(q) ||
+        (item.materials || "").toLowerCase().includes(q) ||
+        (item.tools || "").toLowerCase().includes(q) ||
+        (item.extraNote || "").toLowerCase().includes(q)
+      );
+    }
     return true;
   });
 
+  const summary = buildGallerySummaryMetrics(visibleItems, dedupedFilterOptions.length);
+  const activePopoverCount = (activeListSubFilter ? 1 : 0) + (statusFilter ? 1 : 0);
+
+  const savedBanner =
+    saved === "created"
+      ? "Foto material & suasana berhasil ditambahkan dan langsung tampil di website."
+      : saved === "updated"
+        ? "Perubahan foto material & suasana berhasil disimpan dan disinkronkan ke website."
+        : null;
+
   return (
     <div className="space-y-6">
+      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <h1 className="editorial-heading text-3xl sm:text-4xl">Detail Material &amp; Suasana</h1>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <CatalogFilterManager
+            filters={catalogFilters}
+            defaultCategory={filter === "undangan_digital" ? "undangan_digital" : "seserahan"}
+          />
+          <Link
+            href={filter === "semua" ? "/admin/galeri/baru" : `/admin/galeri/baru?tipe=${filter}`}
+            className="button-primary shrink-0 text-sm"
+          >
+            + Tambah Foto Galeri
+          </Link>
+        </div>
+      </header>
+
+      <section
+        aria-label="Ringkasan galeri"
+        className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4"
+      >
+        <div className="rounded-[14px] border border-border bg-paper p-4 sm:p-5">
+          <p className="text-xs font-medium text-muted">Total Foto Galeri</p>
+          <p className="mt-1.5 text-2xl font-semibold tabular-nums text-charcoal">
+            {summary.totalItems}
+          </p>
+          <p className="mt-1 text-xs tabular-nums text-muted">
+            {summary.activeCount} tampil · {summary.hiddenCount} disembunyikan
+          </p>
+        </div>
+
+        <div className="rounded-[14px] border border-border bg-paper p-4 sm:p-5">
+          <p className="text-xs font-medium text-muted">Hias dan Sewa Seserahan</p>
+          <p className="mt-1.5 text-2xl font-semibold tabular-nums text-charcoal">
+            {summary.seserahanCount}
+          </p>
+          <p className="mt-1 text-xs text-muted">Foto box &amp; material sewa</p>
+        </div>
+
+        <div className="rounded-[14px] border border-border bg-paper p-4 sm:p-5">
+          <p className="text-xs font-medium text-muted">Undangan Digital</p>
+          <p className="mt-1.5 text-2xl font-semibold tabular-nums text-charcoal">
+            {summary.digitalCount}
+          </p>
+          <p className="mt-1 text-xs text-muted">Foto tema &amp; suasana undangan</p>
+        </div>
+
+        <div className="rounded-[14px] border border-border bg-paper p-4 sm:p-5">
+          <p className="text-xs font-medium text-muted">Filter Terhubung</p>
+          <p className="mt-1.5 text-2xl font-semibold tabular-nums text-charcoal">
+            {summary.linkedFilterCount} filter
+          </p>
+          <p className="mt-1 text-xs tabular-nums text-muted">
+            Dari {summary.totalFiltersCount} filter tersedia
+          </p>
+        </div>
+      </section>
+
+      {savedBanner ? (
+        <div
+          role="status"
+          className="rounded-[10px] border border-success bg-success-bg px-4 py-3 text-sm text-success-ink"
+        >
+          {savedBanner}
+        </div>
+      ) : null}
+
       {migrationRequired ? (
         <div
           role="alert"
@@ -160,354 +198,136 @@ export function GalleryManager({
         </div>
       ) : null}
 
-      <form
-        key={editing ? editing.id : "new"}
-        ref={formRef}
-        action={formAction}
-        className="space-y-4 rounded-[14px] border border-border bg-paper p-5 sm:p-6"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="editorial-heading text-2xl">
-            {editing ? `Edit: ${editing.title}` : "Tambah Foto Material & Suasana"}
-          </h2>
-          {editing ? (
-            <button
-              type="button"
-              onClick={cancelEdit}
-              className="text-xs font-medium text-muted underline underline-offset-4 hover:text-charcoal"
-            >
-              Batal Edit
-            </button>
-          ) : null}
-        </div>
-
-        {editing ? <input type="hidden" name="id" value={editing.id} /> : null}
-
-        {state.message ? (
-          <div
-            role={state.status === "success" ? "status" : "alert"}
-            className={`rounded-xl border px-4 py-3 text-sm ${
-              state.status === "success"
-                ? "border-success bg-success-bg text-success-ink"
-                : "border-danger bg-danger-bg text-danger-ink"
-            }`}
-          >
-            {state.message}
-          </div>
-        ) : null}
-
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="lg:col-span-2">
-            <label htmlFor="gal-title" className="mb-1.5 block text-sm font-medium text-charcoal">
-              Judul foto
-            </label>
-            <input
-              id="gal-title"
-              name="title"
-              type="text"
-              defaultValue={editing?.title || ""}
-              placeholder="Contoh: Akrilik Cahaya Pagi"
-              className="form-field"
-              required
-            />
-          </div>
-
-          <div>
-            <label htmlFor="gal-cat" className="mb-1.5 block text-sm font-medium text-charcoal">
-              Kategori
-            </label>
-            <select
-              id="gal-cat"
-              name="category"
-              value={formCategory}
-              onChange={(e) => {
-                const nextCategory: ProductType =
-                  e.target.value === "undangan_digital" ? "undangan_digital" : "seserahan";
-                setFormCategory(nextCategory);
-                setFormProductFilter((prev) =>
-                  resolveCatalogFilter(nextCategory, prev, catalogFilters) ? prev : ""
-                );
-              }}
-              className="form-field"
-            >
-              <option value="seserahan">Hias dan Sewa Seserahan</option>
-              <option value="undangan_digital">Undangan Digital</option>
-            </select>
-          </div>
-
-          <div>
-            <label htmlFor="gal-order" className="mb-1.5 block text-sm font-medium text-charcoal">
-              Urutan tampil
-            </label>
-            <input
-              id="gal-order"
-              name="sortOrder"
-              type="number"
-              min={0}
-              defaultValue={editing?.sortOrder ?? items.length + 1}
-              className="form-field"
-            />
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div>
-            <div className="mb-1.5 flex items-center justify-between gap-2">
-              <label htmlFor="gal-filter" className="text-sm font-medium text-charcoal">
-                Filter produk tujuan
-              </label>
-              <CatalogFilterManager
-                filters={catalogFilters}
-                defaultCategory={formCategory}
-                compact
-              />
-            </div>
-            <select
-              id="gal-filter"
-              name="productFilter"
-              value={formProductFilter}
-              onChange={(e) => setFormProductFilter(e.target.value)}
-              className="form-field"
-            >
-              <option value="">
-                Semua {isFormDigital ? "Undangan Digital" : "Hias dan Sewa Seserahan"}
-              </option>
-              {formFilterOptions.map((opt) => (
-                <option key={opt.key} value={opt.key}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-            <p className="mt-1 text-xs text-muted">
-              Tautan tujuan: <code className="text-deep-sage">{resolvedFormTargetHref}</code>
-            </p>
-          </div>
-
-          <div>
-            <label htmlFor="gal-palette" className="mb-1.5 block text-sm font-medium text-charcoal">
-              Palet warna
-            </label>
-            <input
-              id="gal-palette"
-              name="palette"
-              type="text"
-              defaultValue={editing?.palette || ""}
-              placeholder="Ivory · Putih · Sage"
-              className="form-field"
-            />
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div>
-            <label htmlFor="gal-materials" className="mb-1.5 block text-sm font-medium text-charcoal">
-              Bahan / Material
-            </label>
-            <textarea
-              id="gal-materials"
-              name="materials"
-              rows={2}
-              required
-              defaultValue={editing?.materials || ""}
-              placeholder={
-                isFormDigital
-                  ? "Contoh: Tipografi serif editorial, latar kertas cotton, ornamen SVG ringan"
-                  : "Contoh: Akrilik bening 3mm, alas kayu oak, pita satin ivory"
-              }
-              className="form-field"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="gal-tools" className="mb-1.5 block text-sm font-medium text-charcoal">
-              {isFormDigital ? "Fitur & Kelengkapan" : "Alat & Kelengkapan"}
-            </label>
-            <textarea
-              id="gal-tools"
-              name="tools"
-              rows={2}
-              required
-              defaultValue={editing?.tools || ""}
-              placeholder={
-                isFormDigital
-                  ? "Contoh: Peta Google Maps, RSVP online, buku ucapan, amplop digital"
-                  : "Contoh: Box tutup penuh, penyangga kain, pin non-bekas, label nama"
-              }
-              className="form-field"
-            />
-          </div>
-        </div>
-
-        <div>
-          <label htmlFor="gal-extra" className="mb-1.5 block text-sm font-medium text-charcoal">
-            Keterangan Lainnya / Suasana <span className="font-normal text-muted">(opsional)</span>
-          </label>
-          <input
-            id="gal-extra"
-            name="extraNote"
-            type="text"
-            defaultValue={editing?.extraNote || ""}
-            placeholder="Contoh: Cocok untuk akad siang terang; tim datang merangkai langsung di lokasi."
-            className="form-field"
-          />
-        </div>
-
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div>
-            <label htmlFor="gal-url" className="mb-1.5 block text-sm font-medium text-charcoal">
-              URL foto
-            </label>
-            <input
-              id="gal-url"
-              name="imageUrl"
-              type="text"
-              value={imageUrl}
-              onChange={(e) => setImageUrl(e.target.value)}
-              placeholder="/images/... atau https://..."
-              className="form-field"
-            />
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {STUDIO_PRESETS.map((preset) => (
-                <button
-                  key={preset.url}
-                  type="button"
-                  onClick={() => setImageUrl(preset.url)}
-                  className="rounded-full border border-button-secondary-border bg-button-secondary px-2.5 py-1 text-[11px] font-medium text-button-secondary-ink transition-colors hover:border-button-secondary-border-hover hover:bg-button-secondary-hover"
-                >
-                  {preset.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <label htmlFor="gal-file" className="mb-1.5 block text-sm font-medium text-charcoal">
-              Atau unggah foto baru
-            </label>
-            <input
-              id="gal-file"
-              name="photoFile"
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              className="form-field !py-2 text-sm"
-            />
-            <p className="mt-1 text-xs text-muted">JPG, PNG, atau WebP (maks. 5 MB).</p>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
-          <label className="flex min-h-[40px] items-center gap-2.5 text-sm font-medium text-charcoal">
-            <input
-              type="checkbox"
-              name="isActive"
-              defaultChecked={editing ? editing.isActive : true}
-              className="h-5 w-5 rounded accent-deep-sage"
-            />
-            <span>Tampilkan di Beranda &amp; Galeri</span>
-          </label>
-
-          <button
-            type="submit"
-            disabled={pending || migrationRequired}
-            className="button-primary"
-          >
-            {pending ? "Menyimpan..." : editing ? "Simpan Perubahan" : "Tambah Foto"}
-          </button>
-        </div>
-      </form>
-
-      {rowMessage?.text ? (
-        <div
-          role={rowMessage.type === "success" ? "status" : "alert"}
-          className={`rounded-xl border px-4 py-3 text-sm ${
-            rowMessage.type === "success"
-              ? "border-success bg-success-bg text-success-ink"
-              : "border-danger bg-danger-bg text-danger-ink"
-          }`}
+      <div className="border-b border-border">
+        <nav
+          aria-label="Pemisah kategori galeri"
+          className="flex flex-wrap items-center gap-x-6 gap-y-1"
         >
-          {rowMessage.text}
-        </div>
-      ) : null}
+          {[
+            { key: "semua" as const, label: `Semua (${items.length})` },
+            {
+              key: "seserahan" as const,
+              label: `Hias dan Sewa Seserahan (${items.filter((i) => i.category === "seserahan").length})`,
+            },
+            {
+              key: "undangan_digital" as const,
+              label: `Undangan Digital (${items.filter((i) => i.category === "undangan_digital").length})`,
+            },
+          ].map((tab) => {
+            const active = filter === tab.key;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                aria-pressed={active}
+                onClick={() => {
+                  setFilter(tab.key);
+                  setSubFilter("");
+                }}
+                className={`inline-flex min-h-[44px] items-center border-b-2 text-[11px] font-medium tracking-[0.14em] whitespace-nowrap uppercase transition-colors ${
+                  active
+                    ? "border-deep-sage text-deep-sage"
+                    : "border-transparent text-muted hover:text-charcoal"
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </nav>
+      </div>
 
-      <div className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-1">
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
-            {[
-              { key: "semua" as const, label: `Semua (${items.length})` },
-              {
-                key: "seserahan" as const,
-                label: `Hias dan Sewa Seserahan (${items.filter((i) => i.category === "seserahan").length})`,
-              },
-              {
-                key: "undangan_digital" as const,
-                label: `Undangan Digital (${items.filter((i) => i.category === "undangan_digital").length})`,
-              },
-            ].map((tab) => {
-              const active = filter === tab.key;
-              return (
-                <button
-                  key={tab.key}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => {
-                    setFilter(tab.key);
-                    setSubFilter("");
-                  }}
-                  className={`inline-flex min-h-[44px] items-center border-b-2 text-[11px] font-medium tracking-[0.14em] whitespace-nowrap uppercase transition-colors ${
-                    active
-                      ? "border-deep-sage text-deep-sage"
-                      : "border-transparent text-muted hover:text-charcoal"
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
+      <div className="space-y-2.5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="relative min-w-0 flex-1">
+            <label htmlFor="gal-search" className="sr-only">
+              Cari judul, palet, atau bahan foto galeri
+            </label>
+            <Search
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-muted"
+            />
+            <input
+              id="gal-search"
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Cari judul, palet warna, atau bahan..."
+              className="form-field !pl-10"
+            />
           </div>
 
-          <div className="py-1">
+          <div className="shrink-0">
             <FilterPopover
               label="Filter galeri"
-              title="Filter Bahan & Tema"
-              activeCount={activeListSubFilter ? 1 : 0}
+              title="Filter Galeri"
+              activeCount={activePopoverCount}
             >
               {(close) => (
-                <div className="space-y-3">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSubFilter("");
-                      close();
-                    }}
-                    className={`inline-flex min-h-[36px] items-center rounded-full border px-3 text-xs font-medium transition-colors ${
-                      !activeListSubFilter
-                        ? "border-deep-sage bg-deep-sage text-paper"
-                        : "border-button-secondary-border bg-button-secondary text-button-secondary-ink hover:border-button-secondary-border-hover hover:bg-button-secondary-hover"
-                    }`}
-                  >
-                    Semua Filter
-                  </button>
-                  <div className="flex flex-wrap gap-1.5">
-                    {listFilterOptions.map((opt) => {
-                      const active = activeListSubFilter?.key === opt.key;
-                      return (
-                        <button
-                          key={`${opt.category}-${opt.key}`}
-                          type="button"
-                          onClick={() => {
-                            setSubFilter(opt.key);
-                            close();
-                          }}
-                          className={`inline-flex min-h-[44px] items-center rounded-full border px-3 text-xs font-medium transition-colors sm:min-h-[36px] ${
-                            active
-                              ? "border-deep-sage bg-deep-sage text-paper"
-                              : "border-button-secondary-border bg-button-secondary text-button-secondary-ink hover:border-button-secondary-border-hover hover:bg-button-secondary-hover"
-                          }`}
-                        >
-                          {opt.label}
-                        </button>
-                      );
-                    })}
+                <div className="space-y-4">
+                  <div className="space-y-1.5">
+                    <p className="text-xs font-medium text-charcoal">Filter bahan / tema</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSubFilter("");
+                          close();
+                        }}
+                        className={`inline-flex min-h-[44px] items-center rounded-full border px-3 text-xs font-medium transition-colors sm:min-h-[36px] ${
+                          !activeListSubFilter
+                            ? "border-deep-sage bg-deep-sage text-paper"
+                            : "border-button-secondary-border bg-button-secondary text-button-secondary-ink hover:border-button-secondary-border-hover hover:bg-button-secondary-hover"
+                        }`}
+                      >
+                        Semua Filter
+                      </button>
+                      {dedupedFilterOptions.map((opt) => {
+                        const active = activeListSubFilter?.key === opt.key;
+                        return (
+                          <button
+                            key={opt.key}
+                            type="button"
+                            onClick={() => {
+                              setSubFilter(opt.key);
+                              close();
+                            }}
+                            className={`inline-flex min-h-[44px] items-center rounded-full border px-3 text-xs font-medium transition-colors sm:min-h-[36px] ${
+                              active
+                                ? "border-deep-sage bg-deep-sage text-paper"
+                                : "border-button-secondary-border bg-button-secondary text-button-secondary-ink hover:border-button-secondary-border-hover hover:bg-button-secondary-hover"
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5 border-t border-border pt-3">
+                    <label
+                      htmlFor="gal-status-filter"
+                      className="block text-xs font-medium text-charcoal"
+                    >
+                      Status tampil
+                    </label>
+                    <select
+                      id="gal-status-filter"
+                      value={statusFilter}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setStatusFilter(
+                          v === "tampil" || v === "disembunyikan" ? v : ""
+                        );
+                        close();
+                      }}
+                      className="form-field"
+                    >
+                      <option value="">Semua status</option>
+                      <option value="tampil">Tampil</option>
+                      <option value="disembunyikan">Disembunyikan</option>
+                    </select>
                   </div>
                 </div>
               )}
@@ -515,17 +335,27 @@ export function GalleryManager({
           </div>
         </div>
 
-        {activeListSubFilter ? (
+        {activeListSubFilter || statusFilter ? (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-border bg-ivory px-4 py-2 text-xs">
             <p className="text-charcoal">
-              Filter galeri:{" "}
-              <strong className="text-deep-sage">{activeListSubFilter.label}</strong> (
-              {visibleItems.length} foto)
+              Filter aktif:
+              {activeListSubFilter ? (
+                <strong className="ml-1 text-deep-sage">{activeListSubFilter.label}</strong>
+              ) : null}
+              {statusFilter ? (
+                <strong className="ml-1 text-deep-sage">
+                  {activeListSubFilter ? "· " : ""}
+                  {statusFilter === "tampil" ? "Tampil" : "Disembunyikan"}
+                </strong>
+              ) : null}
             </p>
             <button
               type="button"
-              onClick={() => setSubFilter("")}
-              className="font-medium text-muted underline underline-offset-4 hover:text-charcoal"
+              onClick={() => {
+                setSubFilter("");
+                setStatusFilter("");
+              }}
+              className="inline-flex min-h-[44px] items-center font-medium text-muted underline underline-offset-4 hover:text-charcoal sm:min-h-0"
             >
               Hapus filter
             </button>
@@ -534,136 +364,154 @@ export function GalleryManager({
       </div>
 
       {visibleItems.length === 0 ? (
-        <div className="rounded-[12px] border border-dashed border-border-strong bg-ivory px-5 py-10 text-center">
-          <p className="text-sm font-medium text-charcoal">
-            Tidak ada foto galeri pada filter ini.
-          </p>
-          <p className="mt-1 text-xs text-muted">
-            Ubah kategori atau hapus filter bahan/tema untuk melihat foto lainnya.
-          </p>
-          <button
-            type="button"
-            onClick={() => {
-              setFilter("semua");
-              setSubFilter("");
-            }}
-            className="button-secondary mt-4 text-xs"
-          >
-            Reset Filter
-          </button>
-        </div>
+        items.length === 0 ? (
+          <EmptyState
+            title="Belum ada foto galeri"
+            description="Tambahkan foto detail material & suasana pertama Anda agar tampil di Beranda dan halaman Galeri."
+            actionLabel="Tambah Foto Galeri"
+            actionHref="/admin/galeri/baru"
+          />
+        ) : (
+          <div className="space-y-4">
+            <EmptyState
+              title="Tidak ada foto yang cocok"
+              description="Ubah kata kunci pencarian, kategori, atau filter status untuk melihat foto lain."
+            />
+            <div className="flex justify-center">
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="button-secondary text-sm"
+              >
+                Reset Filter
+              </button>
+            </div>
+          </div>
+        )
       ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {visibleItems.map((item) => {
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {visibleItems.map((item, idx) => {
             const isBusy = rowPending && busyId === item.id;
             const filterOpt = resolveCatalogFilter(item.category, item.filterKey, catalogFilters);
-          const isDigital = item.category === "undangan_digital";
-          return (
-            <article
-              key={item.id}
-              className="flex flex-col overflow-hidden rounded-[12px] border border-border bg-paper"
-            >
-              <div className="relative aspect-[4/3] w-full overflow-hidden bg-surface-subtle">
-                <Image
-                  src={item.image}
-                  alt={item.alt}
-                  fill
-                  quality={75}
-                  sizes="(max-width: 639px) 100vw, (max-width: 1279px) 50vw, 25vw"
-                  unoptimized={isUnoptimizedImageUrl(item.image)}
-                  className="object-cover"
-                />
-                <div className="absolute top-2.5 right-2.5 left-2.5 flex items-center justify-between gap-1.5">
-                  <span className="status-badge bg-paper/95 text-charcoal">
-                    #{item.sortOrder} · {isDigital ? "Undangan Digital" : "Hias dan Sewa Seserahan"}
-                  </span>
-                  <span
-                    className={`status-badge ${
-                      item.isActive
-                        ? "bg-success-bg text-success-ink"
-                        : "bg-surface-subtle text-muted"
-                    }`}
-                  >
-                    {item.isActive ? "Aktif" : "Nonaktif"}
-                  </span>
-                </div>
-              </div>
-
-              <div className="flex flex-1 flex-col p-4">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="inline-flex rounded-full border border-border bg-ivory px-2.5 py-0.5 text-[10px] font-medium text-deep-sage">
-                    {filterOpt ? filterOpt.label : isDigital ? "Semua Undangan" : "Semua Seserahan"}
-                  </span>
-                  {item.palette ? <p className="text-[11px] text-muted">{item.palette}</p> : null}
-                </div>
-                <h3 className="mt-1.5 font-serif text-xl font-medium text-charcoal">{item.title}</h3>
-
-                <dl className="mt-2.5 space-y-1.5 border-t border-border/70 pt-2.5 text-[11px] leading-relaxed">
-                  {item.materials ? (
-                    <div>
-                      <dt className="font-semibold text-charcoal">Bahan</dt>
-                      <dd className="line-clamp-2 text-muted">{item.materials}</dd>
-                    </div>
-                  ) : null}
-                  {item.tools ? (
-                    <div>
-                      <dt className="font-semibold text-charcoal">
-                        {isDigital ? "Fitur" : "Alat"}
-                      </dt>
-                      <dd className="line-clamp-2 text-muted">{item.tools}</dd>
-                    </div>
-                  ) : null}
-                  {item.extraNote ? (
-                    <div>
-                      <dt className="font-semibold text-charcoal">Lainnya</dt>
-                      <dd className="line-clamp-2 text-muted">{item.extraNote}</dd>
-                    </div>
-                  ) : null}
-                </dl>
-
-                <p className="mt-2 truncate text-[10px] text-deep-sage" title={item.ctaHref}>
-                  {item.ctaHref}
-                </p>
-
-                {item.fromDatabase ? (
-                  <div className="mt-auto flex flex-wrap gap-2 pt-3">
-                    <button
-                      type="button"
-                      onClick={() => startEdit(item)}
-                      disabled={isBusy}
-                      aria-label={`Edit foto ${item.title}`}
-                      className="inline-flex min-h-[44px] items-center rounded-full border border-deep-sage bg-deep-sage px-3 text-xs font-medium text-paper hover:bg-deep-sage-hover sm:min-h-[34px]"
+            const isDigital = item.category === "undangan_digital";
+            return (
+              <article
+                key={item.id}
+                className="flex flex-col overflow-hidden rounded-[10px] border border-border bg-paper"
+              >
+                <div className="relative aspect-[4/3] w-full overflow-hidden bg-surface-subtle">
+                  <Image
+                    src={item.image}
+                    alt={item.alt}
+                    fill
+                    quality={75}
+                    priority={idx === 0}
+                    sizes="(max-width: 639px) 100vw, (max-width: 1279px) 50vw, 33vw"
+                    unoptimized={isUnoptimizedImageUrl(item.image)}
+                    className="object-cover"
+                  />
+                  <div className="absolute top-3 right-3 left-3 flex flex-wrap items-center justify-between gap-1.5">
+                    <span className="status-badge bg-paper/95 text-charcoal">
+                      #{item.sortOrder} ·{" "}
+                      {isDigital ? "Undangan Digital" : "Hias dan Sewa Seserahan"}
+                    </span>
+                    <span
+                      className={`status-badge ${
+                        item.isActive
+                          ? "bg-success-bg text-success-ink"
+                          : "bg-surface-subtle text-muted"
+                      }`}
                     >
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleToggle(item)}
-                      disabled={isBusy}
-                      aria-label={`${item.isActive ? "Sembunyikan" : "Tampilkan"} foto ${item.title}`}
-                      className="inline-flex min-h-[44px] items-center rounded-full border border-button-secondary-border bg-button-secondary px-3 text-xs font-medium text-button-secondary-ink transition-colors hover:border-button-secondary-border-hover hover:bg-button-secondary-hover sm:min-h-[34px]"
-                    >
-                      {item.isActive ? "Sembunyikan" : "Tampilkan"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDeleteTarget(item)}
-                      disabled={isBusy}
-                      aria-label={`Hapus foto ${item.title}`}
-                      className="inline-flex min-h-[44px] items-center rounded-full border border-danger/70 bg-danger-bg px-3 text-xs font-medium text-danger-ink transition-colors hover:border-danger hover:bg-danger-bg-hover sm:min-h-[34px]"
-                    >
-                      Hapus
-                    </button>
+                      {item.isActive ? "Tampil" : "Disembunyikan"}
+                    </span>
                   </div>
-                ) : (
-                  <p className="mt-auto pt-3 text-[11px] text-muted">
-                    Aktifkan lewat migrasi 0006 untuk mengedit.
+                </div>
+
+                <div className="flex flex-1 flex-col p-4">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="inline-flex rounded-full border border-border bg-ivory px-2.5 py-0.5 text-[10px] font-medium text-deep-sage">
+                      {filterOpt
+                        ? filterOpt.label
+                        : isDigital
+                          ? "Semua Undangan"
+                          : "Semua Seserahan"}
+                    </span>
+                    {item.palette ? (
+                      <p className="text-[11px] text-muted">{item.palette}</p>
+                    ) : null}
+                  </div>
+                  <h2 className="mt-1.5 font-serif text-xl font-medium text-charcoal">
+                    {item.title}
+                  </h2>
+
+                  <dl className="mt-2.5 space-y-1.5 border-t border-border/70 pt-2.5 text-[11px] leading-relaxed">
+                    {item.materials ? (
+                      <div>
+                        <dt className="font-semibold text-charcoal">Bahan</dt>
+                        <dd className="line-clamp-2 text-muted">{item.materials}</dd>
+                      </div>
+                    ) : null}
+                    {item.tools ? (
+                      <div>
+                        <dt className="font-semibold text-charcoal">
+                          {isDigital ? "Fitur" : "Alat"}
+                        </dt>
+                        <dd className="line-clamp-2 text-muted">{item.tools}</dd>
+                      </div>
+                    ) : null}
+                    {item.extraNote ? (
+                      <div>
+                        <dt className="font-semibold text-charcoal">Lainnya</dt>
+                        <dd className="line-clamp-2 text-muted">{item.extraNote}</dd>
+                      </div>
+                    ) : null}
+                  </dl>
+
+                  <p className="mt-2 truncate text-[10px] text-deep-sage" title={item.ctaHref}>
+                    {item.ctaHref}
                   </p>
-                )}
-              </div>
-            </article>
-          );
-        })}
+
+                  {item.fromDatabase ? (
+                    <div className="mt-auto flex flex-wrap gap-2 pt-3">
+                      <Link
+                        href={`/admin/galeri/${item.id}/edit`}
+                        aria-label={`Edit foto ${item.title}`}
+                        className="inline-flex min-h-[44px] items-center rounded-full border border-deep-sage bg-deep-sage px-3.5 text-xs font-medium text-paper hover:bg-deep-sage-hover sm:min-h-[36px]"
+                      >
+                        Edit
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => handleToggle(item)}
+                        disabled={isBusy}
+                        aria-label={`${item.isActive ? "Sembunyikan" : "Tampilkan"} foto ${item.title}`}
+                        className="inline-flex min-h-[44px] items-center rounded-full border border-button-secondary-border bg-button-secondary px-3 text-xs font-medium text-button-secondary-ink transition-colors hover:border-button-secondary-border-hover hover:bg-button-secondary-hover disabled:opacity-50 sm:min-h-[36px]"
+                      >
+                        {isBusy
+                          ? "Menyimpan..."
+                          : item.isActive
+                            ? "Sembunyikan"
+                            : "Tampilkan"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeleteTarget(item)}
+                        disabled={isBusy}
+                        aria-label={`Hapus foto ${item.title}`}
+                        className="inline-flex min-h-[44px] items-center rounded-full border border-danger/70 bg-danger-bg px-3 text-xs font-medium text-danger-ink transition-colors hover:border-danger hover:bg-danger-bg-hover disabled:opacity-50 sm:min-h-[36px]"
+                      >
+                        Hapus
+                      </button>
+                    </div>
+                  ) : (
+                    <p className="mt-auto pt-3 text-[11px] text-muted">
+                      Aktifkan lewat migrasi 0006 untuk mengedit.
+                    </p>
+                  )}
+                </div>
+              </article>
+            );
+          })}
         </div>
       )}
 

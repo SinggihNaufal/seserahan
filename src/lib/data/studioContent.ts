@@ -101,7 +101,8 @@ export const STUDIO_GALLERY_ITEMS: StudioGalleryItem[] = [
     palette: "Ivory · Charcoal · Sage",
     materials: "Tipografi serif editorial, palet ivory & charcoal, ornamen daun zaitun SVG ringan",
     tools: "Halaman responsif ponsel & desktop, peta Google Maps, RSVP online, buku ucapan, amplop digital",
-    extraNote: "Masa aktif hosting maksimal 1 tahun dengan revisi sesuai paket yang dipilih.",
+    extraNote:
+      "Masa aktif hosting maksimal 1 tahun. Maksimal 3 kali revisi gratis, selanjutnya Rp25.000 per revisi via invoice QRIS.",
     materialNote: "Tata letak web ringan untuk layar ponsel tamu maupun desktop keluarga.",
     filterKey: "editorial",
     ctaLabel: "Lihat Produk Editorial & Zaitun",
@@ -192,10 +193,10 @@ export const SERVICE_COMPARISON: ServiceComparisonSpec[] = [
     accent: "clay",
     rows: [
       { label: "Alur pengerjaan", value: "Isi data -> Admin kirim link web jadi" },
-      { label: "Revisi data & teks", value: "Sesuai kuota paket yang dipilih" },
+      { label: "Revisi data & teks", value: "Maksimal 3x gratis, lalu Rp25.000 / revisi" },
       { label: "Masa aktif hosting", value: "Maksimal 1 tahun sejak publikasi" },
-      { label: "Lokasi acara", value: "Tautan Google Maps tervalidasi saat checkout" },
-      { label: "Data saat checkout", value: "Nama mempelai, orang tua, jadwal, alamat" },
+      { label: "Lokasi acara", value: "2 lokasi (akad & resepsi) + Google Maps" },
+      { label: "Data saat checkout", value: "Mempelai, orang tua, jadwal, lokasi, IG (opsional)" },
     ],
     ctaLabel: "Pilih Tema Undangan ↗",
     ctaHref: "/produk?kategori=undangan-digital",
@@ -221,7 +222,7 @@ export const STUDIO_FAQS: StudioFaqItem[] = [
   {
     question: "Bagaimana cara menerima link Undangan Digital dan mengajukan revisi?",
     answer:
-      "Setelah Anda memesan dan mengisi data acara saat checkout, tim admin mengerjakan undangan lalu mengirimkan link website yang sudah jadi langsung ke halaman Detail Pesanan Anda. Jika ada perubahan, Anda bisa mengajukan revisi sesuai kuota paket yang dipilih.",
+      "Setelah Anda memesan dan mengisi data acara saat checkout, tim admin mengerjakan undangan lalu mengirimkan link website yang sudah jadi langsung ke halaman Detail Pesanan Anda. Jika ada perubahan, tersedia maksimal 3 kali revisi gratis untuk semua produk. Revisi tambahan berikutnya dikenakan biaya Rp25.000 per revisi melalui invoice QRIS sebelum pengerjaan.",
   },
   {
     question: "Berapa biaya denda jika unit seserahan rusak atau terlambat kembali?",
@@ -262,7 +263,7 @@ export const ORDER_STEPS: OrderStepItem[] = [
     title: "Konfirmasi Pesanan Selesai",
     body: "Setelah admin menyelesaikan seluruh layanan, klik Pesanan Selesai di akun Anda (otomatis selesai dalam 3 hari).",
     detail:
-      "Untuk undangan digital, ajukan revisi sesuai kuota paket sebelum menutup pesanan. Untuk seserahan, pastikan pengembalian properti tercatat selesai bersama admin.",
+      "Untuk undangan digital, ajukan revisi gratis maksimal 3 kali (selanjutnya Rp25.000 per revisi via invoice QRIS) sebelum menutup pesanan. Untuk seserahan, pastikan pengembalian properti tercatat selesai bersama admin.",
   },
 ];
 
@@ -275,10 +276,10 @@ export const SESERAHAN_FLOW_STEPS: string[] = [
 ];
 
 export const DIGITAL_FLOW_STEPS: string[] = [
-  "Pilih tema dan paket undangan digital (kuota revisi mengikuti pilihan paket).",
-  "Isi lengkap data mempelai, orang tua, jadwal akad/resepsi, alamat acara, dan link Google Maps saat checkout.",
+  "Pilih tema dan paket undangan digital (semua produk mendapat maksimal 3 kali revisi gratis).",
+  "Isi lengkap data mempelai, orang tua, jadwal akad & resepsi, 2 lokasi acara beserta link Google Maps, dan Instagram (opsional).",
   "Selesaikan pembayaran QRIS agar admin mulai mengerjakan website undangan Anda.",
-  "Setelah selesai, admin mengirimkan link website undangan jadi dan melayani revisi sesuai kuota paket.",
+  "Setelah selesai, admin mengirimkan link website undangan jadi. Maksimal 3 kali revisi gratis; revisi tambahan dikenakan Rp25.000 per revisi via invoice QRIS sebelum pengerjaan.",
   "Jika seluruh isi undangan sudah sesuai, klik Pesanan Selesai (otomatis selesai 3 hari setelah admin menandai selesai).",
 ];
 
@@ -290,9 +291,10 @@ export const RENTAL_CHECKLIST: string[] = [
 ];
 
 export const DIGITAL_CHECKLIST: string[] = [
-  "Nama lengkap mempelai pria dan wanita beserta nama orang tua (opsional).",
-  "Tanggal dan jam akad nikah serta resepsi (resepsi opsional).",
-  "Alamat lengkap lokasi gedung atau rumah tempat acara berlangsung.",
-  "Tautan lokasi Google Maps yang valid (diawali https://).",
+  "Nama lengkap mempelai pria dan wanita beserta nama orang tua (wajib).",
+  "Tanggal dan jam akad nikah serta resepsi pernikahan (wajib).",
+  "Alamat lengkap lokasi akad nikah dan lokasi resepsi pernikahan.",
+  "Tautan lokasi Google Maps untuk akad dan resepsi (diawali https://).",
+  "Nama Instagram mempelai pria dan wanita (opsional).",
   "Teks pembuka, kisah singkat, atau informasi amplop digital (opsional).",
 ];

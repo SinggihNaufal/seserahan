@@ -81,16 +81,17 @@ export async function simulateQrisPaymentAction(
   const admin = createAdminClient();
   const paidAt = new Date().toISOString();
 
-  const { error: payError } = await admin
+  const { error: payError, data: updatedPayments } = await admin
     .from("payments")
     .update({ payment_status: "paid_demo", is_demo: true, paid_at: paidAt })
     .eq("id", payment.id)
-    .eq("payment_status", "unpaid");
+    .eq("payment_status", "unpaid")
+    .select("id");
 
-  if (payError) {
+  if (payError || !updatedPayments || updatedPayments.length === 0) {
     return {
       status: "error",
-      message: "Gagal memperbarui status pembayaran. Silakan coba kembali.",
+      message: "Pembayaran sudah diproses sebelumnya atau gagal diperbarui. Muat ulang halaman.",
     };
   }
 
@@ -131,5 +132,97 @@ export async function simulateQrisPaymentAction(
   return {
     status: "success",
     message: "Pembayaran telah dikonfirmasi. Pesanan Anda sedang kami siapkan.",
+  };
+}
+
+export async function simulateRevisionQrisPaymentAction(
+  _prev: DemoPaymentState,
+  formData: FormData
+): Promise<DemoPaymentState> {
+  if (!isDemoPaymentEnabled()) {
+    return {
+      status: "error",
+      message: "Konfirmasi pembayaran otomatis sedang dinonaktifkan.",
+    };
+  }
+
+  const invoiceNumber = String(formData.get("invoiceNumber") || "").trim();
+  if (!invoiceNumber) {
+    return { status: "error", message: "Nomor invoice revisi tidak valid." };
+  }
+
+  const { user } = await requireUser(`/pembayaran/revisi/${encodeURIComponent(invoiceNumber)}`);
+  const supabase = await createClient();
+
+  const { data: revision } = await supabase
+    .from("invitation_revisions")
+    .select(
+      "id, order_id, user_id, invoice_number, status, order:orders(id, order_number, order_status)"
+    )
+    .eq("invoice_number", invoiceNumber)
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (!revision) {
+    return {
+      status: "error",
+      message: "Invoice revisi tidak ditemukan atau bukan milik akun Anda.",
+    };
+  }
+
+  const ord = Array.isArray(revision.order) ? revision.order[0] : revision.order;
+  if (!ord || ord.order_status === "cancelled" || ord.order_status === "completed") {
+    return {
+      status: "error",
+      message: "Pesanan terkait sudah selesai atau dibatalkan.",
+    };
+  }
+
+  if (revision.status === "paid" || revision.status === "completed") {
+    return {
+      status: "success",
+      message: "Pembayaran invoice revisi sudah tercatat lunas.",
+    };
+  }
+
+  if (revision.status !== "invoice_sent") {
+    return {
+      status: "error",
+      message: "Invoice revisi ini belum siap dibayar atau sudah dibatalkan.",
+    };
+  }
+
+  const admin = createAdminClient();
+  const paidAt = new Date().toISOString();
+
+  const { error, data: updatedRevisions } = await admin
+    .from("invitation_revisions")
+    .update({ status: "paid", paid_at: paidAt })
+    .eq("id", revision.id)
+    .eq("status", "invoice_sent")
+    .select("id");
+
+  if (error || !updatedRevisions || updatedRevisions.length === 0) {
+    return {
+      status: "error",
+      message:
+        "Invoice revisi sudah dibayar, dibatalkan, atau gagal diperbarui. Muat ulang halaman.",
+    };
+  }
+
+  const orderNumber = String(ord.order_number || "");
+  revalidatePath(`/pembayaran/revisi/${encodeURIComponent(invoiceNumber)}`);
+  if (orderNumber) {
+    revalidatePath(`/akun/pesanan/${encodeURIComponent(orderNumber)}`);
+  }
+  revalidatePath("/akun/pesanan");
+  revalidatePath("/admin");
+  revalidatePath("/admin/revisi");
+  revalidatePath(`/admin/pesanan/${revision.order_id}`);
+  revalidatePath("/admin/pembayaran");
+
+  return {
+    status: "success",
+    message: "Pembayaran invoice revisi berhasil. Admin segera memproses revisi undangan Anda.",
   };
 }

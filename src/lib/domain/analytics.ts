@@ -448,10 +448,17 @@ export function buildPaymentPeriodReport<T extends PaymentAnalyticsInput>(
   };
 }
 
+export interface ExtraRevenueInput {
+  amount: number;
+  paidAt: string;
+  orderStatus?: string | null;
+}
+
 export function buildDashboardAudit(
   orders: DashboardOrderInput[],
   registeredBuyers: number,
-  now = new Date()
+  now = new Date(),
+  extraPaidRevenues: ExtraRevenueInput[] = []
 ): DashboardAudit {
   const monthBuckets: {
     key: string;
@@ -534,6 +541,16 @@ export function buildDashboardAudit(
     }
   }
 
+  for (const extra of extraPaidRevenues) {
+    if (extra.orderStatus === "cancelled") continue;
+    const dt = new Date(extra.paidAt);
+    if (Number.isNaN(dt.getTime())) continue;
+    const key = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}`;
+    const bucket = monthMap.get(key);
+    if (!bucket) continue;
+    bucket.paidRevenue += Math.max(0, Number(extra.amount || 0));
+  }
+
   const totalOrders = orders.length;
   const nonCancelledOrders = totalOrders - cancelled;
   const pct = (count: number) => (totalOrders > 0 ? Math.round((count / totalOrders) * 100) : 0);
@@ -573,6 +590,269 @@ export function buildDashboardAudit(
       settlementRatePercent:
         nonCancelledOrders > 0 ? Math.round((settledOrders / nonCancelledOrders) * 100) : 0,
     },
+  };
+}
+
+export interface OrderSummaryRowInput {
+  orderStatus: string;
+  digitalServiceStatus?: string | null;
+  seserahanServiceStatus?: string | null;
+  paymentStatus: string;
+  orderTotal: number;
+  revisionFee?: number;
+  items: {
+    product_name_snapshot?: string | null;
+    product_type_snapshot?: string | null;
+    quantity?: number | null;
+    line_total?: number | null;
+  }[];
+}
+
+export interface OrdersSummaryMetrics {
+  topProduct: {
+    name: string;
+    units: number;
+    orderCount: number;
+    revenue: number;
+  } | null;
+  inProgressCount: number;
+  waitingPaymentCount: number;
+  readyConfirmCount: number;
+  completedCount: number;
+  cancelledCount: number;
+  completionRatePercent: number;
+  totalUnits: number;
+  digitalUnits: number;
+  seserahanUnits: number;
+}
+
+export function buildOrdersSummaryMetrics(
+  rows: OrderSummaryRowInput[],
+  tipe: "" | "seserahan" | "undangan_digital" = ""
+): OrdersSummaryMetrics {
+  let inProgressCount = 0;
+  let waitingPaymentCount = 0;
+  let readyConfirmCount = 0;
+  let completedCount = 0;
+  let cancelledCount = 0;
+  let totalUnits = 0;
+  let digitalUnits = 0;
+  let seserahanUnits = 0;
+
+  const productStats = new Map<
+    string,
+    { name: string; units: number; orderCount: number; revenue: number }
+  >();
+
+  for (const row of rows) {
+    const effectiveStatus =
+      tipe === "undangan_digital" && row.digitalServiceStatus
+        ? row.digitalServiceStatus
+        : tipe === "seserahan" && row.seserahanServiceStatus
+          ? row.seserahanServiceStatus
+          : row.orderStatus;
+
+    const isCancelled =
+      row.orderStatus === "cancelled" || effectiveStatus === "cancelled";
+
+    if (isCancelled) {
+      cancelledCount += 1;
+      continue;
+    }
+
+    if (effectiveStatus === "pending_payment" || effectiveStatus === "payment_submitted") {
+      waitingPaymentCount += 1;
+    } else if (effectiveStatus === "completed") {
+      completedCount += 1;
+    } else {
+      inProgressCount += 1;
+      if (effectiveStatus === "ready") readyConfirmCount += 1;
+    }
+
+    const seenProductsInOrder = new Set<string>();
+    for (const item of row.items) {
+      const itemType =
+        item.product_type_snapshot === "undangan_digital"
+          ? "undangan_digital"
+          : "seserahan";
+      if (tipe && itemType !== tipe) continue;
+
+      const qty = Math.max(0, Math.round(Number(item.quantity || 0)));
+      const lineTotal = Math.max(0, Number(item.line_total || 0));
+      totalUnits += qty;
+      if (itemType === "undangan_digital") {
+        digitalUnits += qty;
+      } else {
+        seserahanUnits += qty;
+      }
+
+      const rawName = (item.product_name_snapshot || "").trim();
+      if (!rawName || qty <= 0) continue;
+      const key = rawName.toLowerCase();
+      const entry = productStats.get(key) ?? {
+        name: rawName,
+        units: 0,
+        orderCount: 0,
+        revenue: 0,
+      };
+      entry.units += qty;
+      entry.revenue += lineTotal;
+      if (!seenProductsInOrder.has(key)) {
+        entry.orderCount += 1;
+        seenProductsInOrder.add(key);
+      }
+      productStats.set(key, entry);
+    }
+  }
+
+  const ranked = Array.from(productStats.values()).sort((a, b) => {
+    if (b.units !== a.units) return b.units - a.units;
+    if (b.orderCount !== a.orderCount) return b.orderCount - a.orderCount;
+    if (b.revenue !== a.revenue) return b.revenue - a.revenue;
+    return a.name.localeCompare(b.name, "id");
+  });
+
+  const nonCancelledCount = rows.length - cancelledCount;
+
+  return {
+    topProduct: ranked[0] ?? null,
+    inProgressCount,
+    waitingPaymentCount,
+    readyConfirmCount,
+    completedCount,
+    cancelledCount,
+    completionRatePercent:
+      nonCancelledCount > 0 ? Math.round((completedCount / nonCancelledCount) * 100) : 0,
+    totalUnits,
+    digitalUnits,
+    seserahanUnits,
+  };
+}
+
+export interface ProductsSummaryInput {
+  product_type?: string | null;
+  base_price?: number | string | null;
+  cover_image?: string | null;
+  is_active?: boolean | null;
+  is_featured?: boolean | null;
+  variants?: { id?: string }[] | null;
+  images?: { id?: string }[] | null;
+}
+
+export interface ProductsSummaryMetrics {
+  totalProducts: number;
+  activeCount: number;
+  inactiveCount: number;
+  featuredCount: number;
+  digitalCount: number;
+  seserahanCount: number;
+  totalVariants: number;
+  totalImages: number;
+  minPrice: number | null;
+  maxPrice: number | null;
+}
+
+export function buildProductsSummaryMetrics(
+  products: ProductsSummaryInput[]
+): ProductsSummaryMetrics {
+  let activeCount = 0;
+  let inactiveCount = 0;
+  let featuredCount = 0;
+  let digitalCount = 0;
+  let seserahanCount = 0;
+  let totalVariants = 0;
+  let totalImages = 0;
+  let minPrice: number | null = null;
+  let maxPrice: number | null = null;
+
+  for (const product of products) {
+    if (product.is_active) activeCount += 1;
+    else inactiveCount += 1;
+
+    if (product.is_featured) featuredCount += 1;
+
+    if (product.product_type === "undangan_digital") digitalCount += 1;
+    else seserahanCount += 1;
+
+    const variantCount = Array.isArray(product.variants) ? product.variants.length : 0;
+    totalVariants += variantCount;
+
+    const imageCount =
+      Array.isArray(product.images) && product.images.length > 0
+        ? product.images.length
+        : product.cover_image
+          ? 1
+          : 0;
+    totalImages += imageCount;
+
+    const price = Number(product.base_price);
+    if (Number.isFinite(price) && price >= 0) {
+      if (minPrice === null || price < minPrice) minPrice = price;
+      if (maxPrice === null || price > maxPrice) maxPrice = price;
+    }
+  }
+
+  return {
+    totalProducts: products.length,
+    activeCount,
+    inactiveCount,
+    featuredCount,
+    digitalCount,
+    seserahanCount,
+    totalVariants,
+    totalImages,
+    minPrice,
+    maxPrice,
+  };
+}
+
+export interface GallerySummaryInput {
+  category: string;
+  filterKey?: string | null;
+  isActive?: boolean | null;
+}
+
+export interface GallerySummaryMetrics {
+  totalItems: number;
+  activeCount: number;
+  hiddenCount: number;
+  seserahanCount: number;
+  digitalCount: number;
+  linkedFilterCount: number;
+  totalFiltersCount: number;
+}
+
+export function buildGallerySummaryMetrics(
+  items: GallerySummaryInput[],
+  totalFiltersCount: number
+): GallerySummaryMetrics {
+  let activeCount = 0;
+  let hiddenCount = 0;
+  let seserahanCount = 0;
+  let digitalCount = 0;
+  const linkedFilters = new Set<string>();
+
+  for (const item of items) {
+    if (item.isActive) activeCount += 1;
+    else hiddenCount += 1;
+
+    if (item.category === "undangan_digital") digitalCount += 1;
+    else seserahanCount += 1;
+
+    const cleanKey = (item.filterKey ?? "").trim().toLowerCase();
+    if (cleanKey) {
+      linkedFilters.add(`${item.category}:${cleanKey}`);
+    }
+  }
+
+  return {
+    totalItems: items.length,
+    activeCount,
+    hiddenCount,
+    seserahanCount,
+    digitalCount,
+    linkedFilterCount: linkedFilters.size,
+    totalFiltersCount: Math.max(0, totalFiltersCount),
   };
 }
 

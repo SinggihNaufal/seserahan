@@ -147,6 +147,8 @@ export async function getPublicGalleryItems(): Promise<GalleryFetchResult> {
   }
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export async function getAdminGalleryItems(): Promise<GalleryFetchResult> {
   const activeFilters = await getAdminCatalogFilters();
   if (!isSupabaseConfigured()) {
@@ -176,5 +178,39 @@ export async function getAdminGalleryItems(): Promise<GalleryFetchResult> {
     };
   } catch {
     return { items: [], migrationRequired: false };
+  }
+}
+
+export async function getAdminGalleryItemById(
+  id: string
+): Promise<{ item: ManagedGalleryItem | null; migrationRequired: boolean }> {
+  if (!UUID_RE.test(id) || !isSupabaseConfigured()) {
+    return { item: null, migrationRequired: false };
+  }
+
+  try {
+    const supabase = await createClient();
+    const [{ data, error }, activeFilters] = await Promise.all([
+      supabase.from("gallery_items").select("*").eq("id", id).maybeSingle(),
+      getAdminCatalogFilters(),
+    ]);
+
+    if (error) {
+      if (isMissingGalleryTable(error.message)) {
+        return { item: null, migrationRequired: true };
+      }
+      return { item: null, migrationRequired: false };
+    }
+
+    if (!data) {
+      return { item: null, migrationRequired: false };
+    }
+
+    return {
+      item: mapGalleryRow(data as Record<string, unknown>, activeFilters),
+      migrationRequired: false,
+    };
+  } catch {
+    return { item: null, migrationRequired: false };
   }
 }

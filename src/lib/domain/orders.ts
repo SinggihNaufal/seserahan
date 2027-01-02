@@ -1,5 +1,6 @@
 import type {
   CartItemWithProduct,
+  InvitationRevisionStatus,
   OrderItem,
   OrderStatus,
   PaymentStatus,
@@ -55,9 +56,9 @@ export const DEFAULT_RENTAL_TERMS = [
 ].join("\n");
 
 export const DEFAULT_DIGITAL_TERMS = [
-  "Pemesan mengisi data mempelai, jadwal acara, dan lokasi Google Maps saat checkout.",
+  "Pemesan mengisi data mempelai, jadwal acara, dan 2 lokasi Google Maps (akad & resepsi) saat checkout.",
   "Setelah selesai dikerjakan, admin mengirimkan link website undangan jadi melalui Detail Pesanan.",
-  "Revisi data dan teks dilayani sesuai kuota paket yang dipilih.",
+  "Maksimal 3 kali revisi gratis untuk semua produk undangan digital; revisi tambahan berikutnya dikenakan biaya Rp25.000 per revisi melalui invoice QRIS.",
   "Masa aktif hosting website undangan digital maksimal 1 tahun sejak tanggal publikasi atau acara.",
   "Setelah link website jadi dikirim admin tanpa revisi tertunda, pesanan otomatis selesai dalam 3 hari jika pembeli belum mengonfirmasi atau mengajukan revisi.",
 ].join("\n");
@@ -139,6 +140,8 @@ export function validateRentalDates(startDate: string, returnDate: string): stri
 
 export const AUTO_COMPLETE_DAYS = 3;
 export const AUTO_COMPLETE_MS = AUTO_COMPLETE_DAYS * 24 * 60 * 60 * 1000;
+export const MAX_FREE_REVISIONS = 3;
+export const EXTRA_REVISION_FEE = 25000;
 
 export type OrderServiceScope = "seserahan" | "undangan_digital" | "mixed";
 
@@ -541,15 +544,20 @@ export function normalizeProductImages(
 export interface OrderInvitationDetails {
   groomName: string;
   groomParents: string;
+  groomInstagram: string;
   brideName: string;
   brideParents: string;
+  brideInstagram: string;
   akadDate: string;
   akadTime: string;
   resepsiDate: string;
   resepsiTime: string;
-  eventAddress: string;
-  mapsUrl: string;
+  akadAddress: string;
+  akadMapsUrl: string;
+  resepsiAddress: string;
+  resepsiMapsUrl: string;
   loveStory: string;
+  giftBankName: string;
   giftInfo: string;
   hasAny: boolean;
 }
@@ -558,6 +566,7 @@ export interface OrderInvitationDelivery {
   liveUrl: string;
   revisionQuota: number;
   revisionsUsed: number;
+  paidRevisionsUsed: number;
   adminNote: string;
   userRevisionRequest: string;
   userRevisionRequestedAt: string;
@@ -581,29 +590,66 @@ export interface OrderDetailSummary {
   uniqueTerms: { type: ProductType; label: string; text: string }[];
 }
 
-export function getDefaultRevisionQuota(variantName: string | null | undefined): number {
-  const lower = (variantName || "").toLowerCase();
-  if (lower.includes("eksklusif") || lower.includes("vip") || lower.includes("unlimited")) {
-    return 10;
+export const ORDER_COMPLETED_BY_LABELS: Record<string, string> = {
+  customer: "Dikonfirmasi selesai oleh pembeli",
+  admin: "Ditandai selesai oleh admin",
+  auto_3_days: "Selesai otomatis setelah 3 hari",
+};
+
+export const REVISION_BADGE_TONE_CLASSES: Record<
+  "neutral" | "warning" | "success" | "danger",
+  string
+> = {
+  success: "bg-success-bg text-success-ink",
+  danger: "bg-danger-bg text-danger-ink",
+  warning: "bg-warning-bg text-warning-ink",
+  neutral: "bg-surface-subtle text-muted",
+};
+
+export function isInvitationRevisionOpen(status: InvitationRevisionStatus): boolean {
+  return status === "requested" || status === "invoice_sent" || status === "paid";
+}
+
+export function getInvitationRevisionStatusMeta(
+  status: InvitationRevisionStatus,
+  isPaidExtra: boolean
+): { label: string; tone: "neutral" | "warning" | "success" | "danger" } {
+  switch (status) {
+    case "requested":
+      return isPaidExtra
+        ? { label: "Menunggu Invoice", tone: "warning" }
+        : { label: "Siap Dikerjakan", tone: "warning" };
+    case "invoice_sent":
+      return { label: "Menunggu Bayar QRIS", tone: "warning" };
+    case "paid":
+      return { label: "Lunas · Siap Dikerjakan", tone: "success" };
+    case "completed":
+      return { label: "Selesai", tone: "success" };
+    case "cancelled":
+    default:
+      return { label: "Dibatalkan", tone: "danger" };
   }
-  if (lower.includes("lengkap") || lower.includes("premium") || lower.includes("gold")) {
-    return 5;
-  }
-  return 2;
 }
 
 const KNOWN_INVITATION_KEYS = new Set([
   "mempelai_pria",
   "orang_tua_pria",
+  "instagram_pria",
   "mempelai_wanita",
   "orang_tua_wanita",
+  "instagram_wanita",
   "tanggal_akad",
   "jam_akad",
   "tanggal_resepsi",
   "jam_resepsi",
+  "alamat_akad",
+  "google_maps_akad",
+  "alamat_resepsi",
+  "google_maps_resepsi",
   "alamat_acara",
   "google_maps",
   "cerita_pembuka",
+  "bank_amplop_digital",
   "amplop_digital",
 ]);
 
@@ -614,6 +660,7 @@ const SKIPPED_DETAIL_KEYS = new Set([
   "link_undangan_jadi",
   "kuota_revisi",
   "revisi_terpakai",
+  "revisi_berbayar_terpakai",
   "catatan_undangan_admin",
   "permintaan_revisi_user",
   "waktu_permintaan_revisi",
@@ -635,7 +682,6 @@ export function extractOrderDetailSummary(
   let totalUnits = 0;
   let hasSeserahan = false;
   let hasDigital = false;
-  let firstDigitalVariant = "";
 
   const merged: Record<string, string> = {};
   const termsByType = new Map<ProductType, string>();
@@ -646,9 +692,6 @@ export function extractOrderDetailSummary(
       item.product_type_snapshot === "undangan_digital" ? "undangan_digital" : "seserahan";
     if (type === "undangan_digital") {
       hasDigital = true;
-      if (!firstDigitalVariant && item.variant_name_snapshot) {
-        firstDigitalVariant = item.variant_name_snapshot;
-      }
     } else {
       hasSeserahan = true;
     }
@@ -666,51 +709,66 @@ export function extractOrderDetailSummary(
     }
   }
 
-  const parsedQuota = Number(merged.kuota_revisi);
   const parsedUsed = Number(merged.revisi_terpakai);
-  const defaultQuota = getDefaultRevisionQuota(firstDigitalVariant);
+  const parsedPaidUsed = Number(merged.revisi_berbayar_terpakai);
   const invitationDelivery: OrderInvitationDelivery = {
     liveUrl: merged.link_undangan_jadi ?? "",
-    revisionQuota:
-      Number.isFinite(parsedQuota) && merged.kuota_revisi !== undefined
-        ? Math.max(0, Math.round(parsedQuota))
-        : defaultQuota,
+    revisionQuota: MAX_FREE_REVISIONS,
     revisionsUsed:
       Number.isFinite(parsedUsed) && merged.revisi_terpakai !== undefined
         ? Math.max(0, Math.round(parsedUsed))
+        : 0,
+    paidRevisionsUsed:
+      Number.isFinite(parsedPaidUsed) && merged.revisi_berbayar_terpakai !== undefined
+        ? Math.max(0, Math.round(parsedPaidUsed))
         : 0,
     adminNote: merged.catatan_undangan_admin ?? "",
     userRevisionRequest: merged.permintaan_revisi_user ?? "",
     userRevisionRequestedAt: merged.waktu_permintaan_revisi ?? "",
   };
 
+  const akadAddress = merged.alamat_akad ?? merged.alamat_acara ?? "";
+  const akadMapsUrl = merged.google_maps_akad ?? merged.google_maps ?? "";
+  const resepsiAddress = merged.alamat_resepsi ?? "";
+  const resepsiMapsUrl = merged.google_maps_resepsi ?? "";
+
   const invitation: OrderInvitationDetails = {
     groomName: merged.mempelai_pria ?? "",
     groomParents: merged.orang_tua_pria ?? "",
+    groomInstagram: merged.instagram_pria ?? "",
     brideName: merged.mempelai_wanita ?? "",
     brideParents: merged.orang_tua_wanita ?? "",
+    brideInstagram: merged.instagram_wanita ?? "",
     akadDate: merged.tanggal_akad ?? "",
     akadTime: merged.jam_akad ?? "",
     resepsiDate: merged.tanggal_resepsi ?? "",
     resepsiTime: merged.jam_resepsi ?? "",
-    eventAddress: merged.alamat_acara ?? "",
-    mapsUrl: merged.google_maps ?? "",
+    akadAddress,
+    akadMapsUrl,
+    resepsiAddress,
+    resepsiMapsUrl,
     loveStory: merged.cerita_pembuka ?? "",
+    giftBankName: merged.bank_amplop_digital ?? "",
     giftInfo: merged.amplop_digital ?? "",
     hasAny: false,
   };
   invitation.hasAny = Boolean(
     invitation.groomName ||
       invitation.groomParents ||
+      invitation.groomInstagram ||
       invitation.brideName ||
       invitation.brideParents ||
+      invitation.brideInstagram ||
       invitation.akadDate ||
       invitation.akadTime ||
       invitation.resepsiDate ||
       invitation.resepsiTime ||
-      invitation.eventAddress ||
-      invitation.mapsUrl ||
+      invitation.akadAddress ||
+      invitation.akadMapsUrl ||
+      invitation.resepsiAddress ||
+      invitation.resepsiMapsUrl ||
       invitation.loveStory ||
+      invitation.giftBankName ||
       invitation.giftInfo
   );
 
@@ -758,6 +816,254 @@ export function extractOrderDetailSummary(
     rentalPreference: merged.preferensi_warna ?? "",
     extraDetails,
     uniqueTerms,
+  };
+}
+
+export function normalizeInvitationLiveUrl(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed || /\s/.test(trimmed)) return null;
+
+  let candidate = trimmed;
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(candidate)) {
+    if (/^[a-z][a-z0-9+.-]*:/i.test(candidate)) return null;
+    if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+([/?#].*)?$/i.test(candidate)) return null;
+    candidate = `https://${candidate}`;
+  }
+
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
+    if (!parsed.hostname || !parsed.hostname.includes(".")) return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
+export interface RevisionGroupableRow {
+  id: string;
+  order_id: string;
+  user_id: string;
+  revision_number: number;
+  is_paid_extra: boolean;
+  fee_amount: number;
+  status: InvitationRevisionStatus;
+  created_at: string;
+  updated_at: string;
+  order_number: string;
+  customer_name: string;
+  customer_phone: string;
+  customer_email: string;
+  order_status: string;
+  live_url: string;
+  free_revisions_used: number;
+  paid_revisions_used: number;
+}
+
+export interface RevisionOrderGroup<T extends RevisionGroupableRow> {
+  orderId: string;
+  orderNumber: string;
+  orderStatus: string;
+  liveUrl: string;
+  freeRevisionsUsed: number;
+  paidRevisionsUsed: number;
+  actionableCount: number;
+  latestActivityAt: string;
+  revisions: T[];
+}
+
+export interface RevisionCustomerGroup<T extends RevisionGroupableRow> {
+  userId: string;
+  customerName: string;
+  customerPhone: string;
+  customerEmail: string;
+  orderCount: number;
+  totalRevisions: number;
+  freeCount: number;
+  paidCount: number;
+  needsInvoiceCount: number;
+  awaitingPayCount: number;
+  readyWorkCount: number;
+  completedCount: number;
+  actionableCount: number;
+  latestActivityAt: string;
+  orders: RevisionOrderGroup<T>[];
+}
+
+export function groupRevisionsByCustomer<T extends RevisionGroupableRow>(
+  revisions: T[]
+): RevisionCustomerGroup<T>[] {
+  const customerMap = new Map<
+    string,
+    {
+      userId: string;
+      customerName: string;
+      customerPhone: string;
+      customerEmail: string;
+      freeCount: number;
+      paidCount: number;
+      needsInvoiceCount: number;
+      awaitingPayCount: number;
+      readyWorkCount: number;
+      completedCount: number;
+      actionableCount: number;
+      latestActivityAt: string;
+      orderMap: Map<string, RevisionOrderGroup<T>>;
+    }
+  >();
+
+  for (const rev of revisions) {
+    const activityAt = rev.updated_at || rev.created_at;
+    let cust = customerMap.get(rev.user_id);
+    if (!cust) {
+      cust = {
+        userId: rev.user_id,
+        customerName: rev.customer_name || "Pembeli",
+        customerPhone: rev.customer_phone || "",
+        customerEmail: rev.customer_email || "",
+        freeCount: 0,
+        paidCount: 0,
+        needsInvoiceCount: 0,
+        awaitingPayCount: 0,
+        readyWorkCount: 0,
+        completedCount: 0,
+        actionableCount: 0,
+        latestActivityAt: activityAt,
+        orderMap: new Map(),
+      };
+      customerMap.set(rev.user_id, cust);
+    }
+
+    if (activityAt > cust.latestActivityAt) {
+      cust.latestActivityAt = activityAt;
+    }
+    if (!cust.customerPhone && rev.customer_phone) cust.customerPhone = rev.customer_phone;
+    if (!cust.customerEmail && rev.customer_email) cust.customerEmail = rev.customer_email;
+
+    if (rev.is_paid_extra) cust.paidCount += 1;
+    else cust.freeCount += 1;
+
+    const isOpen = isInvitationRevisionOpen(rev.status);
+    if (rev.is_paid_extra && rev.status === "requested") cust.needsInvoiceCount += 1;
+    if (rev.is_paid_extra && rev.status === "invoice_sent") cust.awaitingPayCount += 1;
+    if (
+      (!rev.is_paid_extra && rev.status === "requested") ||
+      (rev.is_paid_extra && rev.status === "paid")
+    ) {
+      cust.readyWorkCount += 1;
+    }
+    if (rev.status === "completed") cust.completedCount += 1;
+    if (isOpen) cust.actionableCount += 1;
+
+    let ord = cust.orderMap.get(rev.order_id);
+    if (!ord) {
+      ord = {
+        orderId: rev.order_id,
+        orderNumber: rev.order_number,
+        orderStatus: rev.order_status,
+        liveUrl: rev.live_url,
+        freeRevisionsUsed: rev.free_revisions_used,
+        paidRevisionsUsed: rev.paid_revisions_used,
+        actionableCount: 0,
+        latestActivityAt: activityAt,
+        revisions: [],
+      };
+      cust.orderMap.set(rev.order_id, ord);
+    }
+
+    if (activityAt > ord.latestActivityAt) {
+      ord.latestActivityAt = activityAt;
+    }
+    if (!ord.liveUrl && rev.live_url) ord.liveUrl = rev.live_url;
+    if (isOpen) ord.actionableCount += 1;
+    ord.revisions.push(rev);
+  }
+
+  const groups: RevisionCustomerGroup<T>[] = [];
+  for (const cust of customerMap.values()) {
+    const orders = Array.from(cust.orderMap.values()).map((ord) => {
+      ord.revisions.sort((a, b) => {
+        const aOpen = isInvitationRevisionOpen(a.status) ? 1 : 0;
+        const bOpen = isInvitationRevisionOpen(b.status) ? 1 : 0;
+        if (aOpen !== bOpen) return bOpen - aOpen;
+        return b.revision_number - a.revision_number;
+      });
+      return ord;
+    });
+
+    orders.sort((a, b) => {
+      const aAct = a.actionableCount > 0 ? 1 : 0;
+      const bAct = b.actionableCount > 0 ? 1 : 0;
+      if (aAct !== bAct) return bAct - aAct;
+      return b.latestActivityAt.localeCompare(a.latestActivityAt);
+    });
+
+    groups.push({
+      userId: cust.userId,
+      customerName: cust.customerName,
+      customerPhone: cust.customerPhone,
+      customerEmail: cust.customerEmail,
+      orderCount: orders.length,
+      totalRevisions: cust.freeCount + cust.paidCount,
+      freeCount: cust.freeCount,
+      paidCount: cust.paidCount,
+      needsInvoiceCount: cust.needsInvoiceCount,
+      awaitingPayCount: cust.awaitingPayCount,
+      readyWorkCount: cust.readyWorkCount,
+      completedCount: cust.completedCount,
+      actionableCount: cust.actionableCount,
+      latestActivityAt: cust.latestActivityAt,
+      orders,
+    });
+  }
+
+  groups.sort((a, b) => {
+    const aAct = a.actionableCount > 0 ? 1 : 0;
+    const bAct = b.actionableCount > 0 ? 1 : 0;
+    if (aAct !== bAct) return bAct - aAct;
+    return b.latestActivityAt.localeCompare(a.latestActivityAt);
+  });
+
+  return groups;
+}
+
+export interface OrderRevisionFeeSummary {
+  paidFee: number;
+  paidCount: number;
+  unpaidFee: number;
+  unpaidCount: number;
+}
+
+export function summarizeOrderRevisionFees(
+  revisions: {
+    is_paid_extra?: boolean | null;
+    fee_amount?: number | string | null;
+    status?: string | null;
+  }[]
+): OrderRevisionFeeSummary {
+  let paidFee = 0;
+  let paidCount = 0;
+  let unpaidFee = 0;
+  let unpaidCount = 0;
+
+  for (const rev of revisions) {
+    if (!rev.is_paid_extra) continue;
+    const fee = Math.max(0, Number(rev.fee_amount || 0));
+    if (fee <= 0) continue;
+    if (rev.status === "paid" || rev.status === "completed") {
+      paidFee += fee;
+      paidCount += 1;
+    } else if (rev.status === "invoice_sent") {
+      unpaidFee += fee;
+      unpaidCount += 1;
+    }
+  }
+
+  return {
+    paidFee: Math.round(paidFee),
+    paidCount,
+    unpaidFee: Math.round(unpaidFee),
+    unpaidCount,
   };
 }
 

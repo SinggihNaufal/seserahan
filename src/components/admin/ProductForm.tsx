@@ -327,6 +327,7 @@ export function ProductForm({
               id="prod-price"
               name="basePrice"
               type="number"
+              inputMode="numeric"
               min={0}
               step="1000"
               value={basePrice}
@@ -402,7 +403,7 @@ export function ProductForm({
                       type="button"
                       onClick={() => removeGalleryImage(idx)}
                       aria-label={`Hapus foto ${idx + 1}`}
-                      className="absolute top-1.5 right-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-paper/95 text-danger-ink hover:bg-danger-bg"
+                      className="absolute top-1.5 right-1.5 flex h-9 w-9 items-center justify-center rounded-full bg-paper/95 text-danger-ink hover:bg-danger-bg sm:h-6 sm:w-6"
                     >
                       <X className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
@@ -413,7 +414,7 @@ export function ProductForm({
                       disabled={idx === 0}
                       onClick={() => moveGalleryImage(idx, -1)}
                       aria-label={`Geser foto ${idx + 1} ke kiri`}
-                      className="flex h-7 w-7 items-center justify-center rounded text-charcoal hover:bg-surface-subtle disabled:opacity-30"
+                      className="flex h-10 w-10 items-center justify-center rounded text-charcoal hover:bg-surface-subtle disabled:opacity-30 sm:h-7 sm:w-7"
                     >
                       <ChevronLeft className="h-4 w-4" aria-hidden="true" />
                     </button>
@@ -422,7 +423,7 @@ export function ProductForm({
                       disabled={idx === galleryUrls.length - 1}
                       onClick={() => moveGalleryImage(idx, 1)}
                       aria-label={`Geser foto ${idx + 1} ke kanan`}
-                      className="flex h-7 w-7 items-center justify-center rounded text-charcoal hover:bg-surface-subtle disabled:opacity-30"
+                      className="flex h-10 w-10 items-center justify-center rounded text-charcoal hover:bg-surface-subtle disabled:opacity-30 sm:h-7 sm:w-7"
                     >
                       <ChevronRight className="h-4 w-4" aria-hidden="true" />
                     </button>
@@ -447,7 +448,7 @@ export function ProductForm({
               multiple
               disabled={remainingSlots === 0}
               accept="image/jpeg,image/png,image/webp"
-              className="form-field py-2 text-sm"
+              className="form-field py-2"
             />
           </div>
 
@@ -506,7 +507,7 @@ export function ProductForm({
                     <div className="relative aspect-[4/5] w-full bg-surface-subtle">
                       <Image
                         src={preset.url}
-                        alt={preset.label}
+                        alt=""
                         fill
                         sizes="96px"
                         className="object-cover"
@@ -583,7 +584,7 @@ export function ProductForm({
                   type="button"
                   aria-pressed={active}
                   onClick={() => toggleFilterTag(opt.key)}
-                  className={`inline-flex min-h-[38px] items-center rounded-full border px-3.5 text-xs font-medium transition-colors ${
+                  className={`inline-flex min-h-[44px] items-center rounded-full border px-3.5 text-xs font-medium transition-colors sm:min-h-[38px] ${
                     active
                       ? "border-deep-sage bg-deep-sage text-paper"
                       : "border-button-secondary-border bg-button-secondary text-button-secondary-ink hover:border-button-secondary-border-hover hover:bg-button-secondary-hover"
@@ -648,7 +649,7 @@ export function ProductForm({
             <div>
               <h2 className="editorial-heading text-2xl">Paket / Varian</h2>
               <p className="text-sm text-muted">
-                Harga varian menggantikan harga dasar saat dipilih customer.
+                Harga varian menggantikan harga dasar saat dipilih pembeli.
               </p>
             </div>
             <button type="button" onClick={addVariant} className="button-secondary text-sm">
@@ -742,7 +743,11 @@ export function ProductForm({
         </div>
 
         <button type="submit" disabled={pending} className="button-primary">
-          {pending ? "Menyimpan..." : "Simpan & Terbitkan ke Katalog"}
+          {pending
+            ? "Menyimpan..."
+            : product
+              ? "Simpan Perubahan"
+              : "Simpan & Terbitkan ke Katalog"}
         </button>
       </form>
 
@@ -766,6 +771,7 @@ export function ProductForm({
                 src={primaryImage || "/images/prod-seserahan-acrylic.jpg"}
                 alt={name || "Pratinjau produk"}
                 fill
+                priority
                 sizes="320px"
                 className="object-cover saturate-[0.82]"
                 unoptimized={primaryImage.startsWith("http")}

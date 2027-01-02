@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ExternalLink } from "lucide-react";
 import { requireAdmin } from "@/lib/auth/guards";
 import { getAdminCatalogFilters } from "@/lib/data/filters";
+import { buildProductsSummaryMetrics } from "@/lib/domain/analytics";
 import { createClient } from "@/lib/supabase/server";
 import {
   getCatalogFiltersForCategory,
@@ -131,14 +132,14 @@ function AdminProductCard({
         <div className="mt-auto flex flex-wrap items-center gap-2 pt-4">
           <Link
             href={`/admin/produk/${product.id}/edit`}
-            className="inline-flex min-h-[36px] items-center rounded-full border border-deep-sage bg-deep-sage px-3.5 text-xs font-medium text-paper hover:bg-deep-sage-hover"
+            className="inline-flex min-h-[44px] items-center rounded-full border border-deep-sage bg-deep-sage px-3.5 text-xs font-medium text-paper hover:bg-deep-sage-hover sm:min-h-[36px]"
           >
             Edit
           </Link>
           <Link
             href={`/produk/${product.slug}`}
             target="_blank"
-            className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-button-secondary-border bg-button-secondary px-3 text-xs font-medium text-button-secondary-ink transition-colors hover:border-button-secondary-border-hover hover:bg-button-secondary-hover"
+            className="inline-flex min-h-[44px] items-center gap-1 rounded-full border border-button-secondary-border bg-button-secondary px-3 text-xs font-medium text-button-secondary-ink transition-colors hover:border-button-secondary-border-hover hover:bg-button-secondary-hover sm:min-h-[36px]"
           >
             <span>Lihat</span>
             <ExternalLink className="h-3 w-3" aria-hidden="true" />
@@ -149,7 +150,7 @@ function AdminProductCard({
                 href={previewLink.href}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-button-secondary-border bg-button-secondary px-3 text-xs font-medium text-button-secondary-ink transition-colors hover:border-button-secondary-border-hover hover:bg-button-secondary-hover"
+                className="inline-flex min-h-[44px] items-center gap-1 rounded-full border border-button-secondary-border bg-button-secondary px-3 text-xs font-medium text-button-secondary-ink transition-colors hover:border-button-secondary-border-hover hover:bg-button-secondary-hover sm:min-h-[36px]"
               >
                 <span>Tautan</span>
                 <ExternalLink className="h-3 w-3" aria-hidden="true" />
@@ -158,7 +159,7 @@ function AdminProductCard({
               <Link
                 href={previewLink.href}
                 target="_blank"
-                className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-button-secondary-border bg-button-secondary px-3 text-xs font-medium text-button-secondary-ink transition-colors hover:border-button-secondary-border-hover hover:bg-button-secondary-hover"
+                className="inline-flex min-h-[44px] items-center gap-1 rounded-full border border-button-secondary-border bg-button-secondary px-3 text-xs font-medium text-button-secondary-ink transition-colors hover:border-button-secondary-border-hover hover:bg-button-secondary-hover sm:min-h-[36px]"
               >
                 <span>Tautan</span>
                 <ExternalLink className="h-3 w-3" aria-hidden="true" />
@@ -242,6 +243,13 @@ export default async function AdminProductsPage({
 
   const seserahanList = all.filter((p) => p.product_type === "seserahan");
   const undanganList = all.filter((p) => p.product_type === "undangan_digital");
+  const visibleProducts =
+    activeFilter === "seserahan"
+      ? seserahanList
+      : activeFilter === "undangan_digital"
+        ? undanganList
+        : all;
+  const summary = buildProductsSummaryMetrics(visibleProducts);
 
   function buildTabHref(tipe: string) {
     const p = new URLSearchParams();
@@ -308,6 +316,57 @@ export default async function AdminProductsPage({
         </div>
       </header>
 
+      <section
+        aria-label="Ringkasan produk"
+        className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4"
+      >
+        <div className="rounded-[14px] border border-border bg-paper p-4 sm:p-5">
+          <p className="text-xs font-medium text-muted">Total Produk</p>
+          <p className="mt-1.5 text-2xl font-semibold tabular-nums text-charcoal">
+            {summary.totalProducts}
+          </p>
+          <p className="mt-1 text-xs tabular-nums text-muted">
+            {summary.activeCount} aktif · {summary.inactiveCount} nonaktif
+          </p>
+        </div>
+
+        <div className="rounded-[14px] border border-border bg-paper p-4 sm:p-5">
+          <p className="text-xs font-medium text-muted">Favorit Beranda</p>
+          <p className="mt-1.5 text-2xl font-semibold tabular-nums text-charcoal">
+            {summary.featuredCount}
+          </p>
+          <p className="mt-1 text-xs tabular-nums text-muted">
+            {summary.digitalCount} undangan · {summary.seserahanCount} hias &amp; sewa
+          </p>
+        </div>
+
+        <div className="rounded-[14px] border border-border bg-paper p-4 sm:p-5">
+          <p className="text-xs font-medium text-muted">Varian &amp; Foto</p>
+          <p className="mt-1.5 text-2xl font-semibold tabular-nums text-charcoal">
+            {summary.totalVariants} varian
+          </p>
+          <p className="mt-1 text-xs tabular-nums text-muted">
+            {summary.totalImages} foto katalog
+          </p>
+        </div>
+
+        <div className="rounded-[14px] border border-border bg-paper p-4 sm:p-5">
+          <p className="text-xs font-medium text-muted">Rentang Harga</p>
+          <p className="mt-1.5 text-2xl font-semibold tabular-nums text-charcoal">
+            {summary.minPrice !== null ? formatRupiah(summary.minPrice) : "-"}
+          </p>
+          <p className="mt-1 text-xs tabular-nums text-muted">
+            {summary.minPrice !== null &&
+            summary.maxPrice !== null &&
+            summary.maxPrice > summary.minPrice
+              ? `Tertinggi ${formatRupiah(summary.maxPrice)}`
+              : summary.minPrice !== null
+                ? "Harga seragam"
+                : "Belum ada produk"}
+          </p>
+        </div>
+      </section>
+
       {savedBanner ? (
         <div
           role="status"
@@ -346,7 +405,7 @@ export default async function AdminProductsPage({
             activeFilter !== "semua" ? [{ name: "tipe", value: activeFilter }] : []
           }
           searchLabel="Cari nama atau slug produk"
-          searchPlaceholder="Cari nama paket atau tema..."
+          searchPlaceholder="Cari produk..."
           searchValue={params.q || ""}
           popoverLabel="Filter produk"
           activeCount={(subFilter ? 1 : 0) + (statusFilter ? 1 : 0)}
@@ -460,7 +519,9 @@ export default async function AdminProductsPage({
                 <h2 className="editorial-heading border-b border-champagne pb-2.5 text-2xl">
                   Undangan Digital
                 </h2>
-              ) : null}
+              ) : (
+                <h2 className="sr-only">Undangan Digital</h2>
+              )}
               {undanganList.length === 0 ? (
                 <p className="rounded-[10px] border border-border bg-paper p-5 text-sm text-muted">
                   Belum ada tema pada filter Undangan Digital ini.

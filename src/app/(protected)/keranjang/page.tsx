@@ -7,6 +7,7 @@ import { OrderStatusBadge, PaymentStatusBadge } from "@/components/ui/OrderStatu
 import { requireUser } from "@/lib/auth/guards";
 import { syncAutoCompletedOrders } from "@/lib/data/autoComplete";
 import { getUserCart } from "@/lib/data/cart";
+import { listRevisionFeeSummaryByOrderIds } from "@/lib/data/invitationRevisions";
 import {
   extractOrderServiceLifecycles,
   formatDateId,
@@ -56,6 +57,10 @@ export default async function KeranjangPage() {
       .limit(5);
     recentOrders = await syncAutoCompletedOrders(data ?? []);
   }
+  const revisionFeesByOrderId =
+    recentOrders.length > 0
+      ? await listRevisionFeeSummaryByOrderIds(recentOrders.map((o) => o.id))
+      : new Map();
 
   return (
     <div className="page-container py-8 lg:py-14">
@@ -206,9 +211,20 @@ export default async function KeranjangPage() {
                     </div>
 
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-center lg:shrink-0">
-                      <p className="text-lg font-semibold tabular-nums text-charcoal">
-                        {formatRupiah(Number(order.total))}
-                      </p>
+                      <div className="sm:text-right">
+                        <p className="text-lg font-semibold tabular-nums text-charcoal">
+                          {formatRupiah(
+                            Number(order.total) +
+                              (revisionFeesByOrderId.get(order.id)?.paidFee ?? 0)
+                          )}
+                        </p>
+                        {(revisionFeesByOrderId.get(order.id)?.paidFee ?? 0) > 0 ? (
+                          <p className="text-[11px] tabular-nums text-muted">
+                            Termasuk {revisionFeesByOrderId.get(order.id)!.paidCount}x revisi (
+                            {formatRupiah(revisionFeesByOrderId.get(order.id)!.paidFee)})
+                          </p>
+                        ) : null}
+                      </div>
                       <div className="flex flex-wrap gap-2">
                         {paymentStatus === "unpaid" && order.order_status !== "cancelled" ? (
                           <Link

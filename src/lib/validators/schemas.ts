@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { validateRentalDates } from "../domain/orders.ts";
+import { normalizeInvitationLiveUrl, validateRentalDates } from "../domain/orders.ts";
 
 const phoneRegex = /^[0-9+\-\s()]{9,20}$/;
 
@@ -81,15 +81,20 @@ export const cartCheckoutSchema = z
     colorPreference: z.string().trim().max(160).optional().default(""),
     groomName: z.string().trim().max(140).optional().default(""),
     groomParents: z.string().trim().max(200).optional().default(""),
+    groomInstagram: z.string().trim().max(100).optional().default(""),
     brideName: z.string().trim().max(140).optional().default(""),
     brideParents: z.string().trim().max(200).optional().default(""),
+    brideInstagram: z.string().trim().max(100).optional().default(""),
     akadDate: z.string().trim().optional().default(""),
     akadTime: z.string().trim().max(60).optional().default(""),
     resepsiDate: z.string().trim().optional().default(""),
     resepsiTime: z.string().trim().max(60).optional().default(""),
-    eventAddress: z.string().trim().max(500).optional().default(""),
-    mapsUrl: z.string().trim().max(600).optional().default(""),
+    akadAddress: z.string().trim().max(500).optional().default(""),
+    akadMapsUrl: z.string().trim().max(600).optional().default(""),
+    resepsiAddress: z.string().trim().max(500).optional().default(""),
+    resepsiMapsUrl: z.string().trim().max(600).optional().default(""),
     loveStory: z.string().trim().max(1000).optional().default(""),
+    giftBankName: z.string().trim().max(80).optional().default(""),
     giftInfo: z.string().trim().max(400).optional().default(""),
     agreeTerms: z.literal("on", {
       errorMap: () => ({
@@ -116,11 +121,24 @@ export const cartCheckoutSchema = z
       }
     }
     if (data.hasDigital) {
+      const isValidDate = (value: string) => {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+        const [y, m, d] = value.split("-").map(Number);
+        const dt = new Date(y, m - 1, d);
+        return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d;
+      };
       if (!data.groomName) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ["groomName"],
           message: "Nama lengkap mempelai pria wajib diisi.",
+        });
+      }
+      if (!data.groomParents) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["groomParents"],
+          message: "Nama orang tua mempelai pria wajib diisi.",
         });
       }
       if (!data.brideName) {
@@ -130,25 +148,81 @@ export const cartCheckoutSchema = z
           message: "Nama lengkap mempelai wanita wajib diisi.",
         });
       }
+      if (!data.brideParents) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["brideParents"],
+          message: "Nama orang tua mempelai wanita wajib diisi.",
+        });
+      }
       if (!data.akadDate) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ["akadDate"],
           message: "Tanggal akad / pernikahan wajib diisi.",
         });
-      }
-      if (!data.eventAddress) {
+      } else if (!isValidDate(data.akadDate)) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          path: ["eventAddress"],
-          message: "Alamat lengkap lokasi acara wajib diisi.",
+          path: ["akadDate"],
+          message: "Tanggal akad / pernikahan tidak valid.",
         });
       }
-      if (!data.mapsUrl || !/^https?:\/\//i.test(data.mapsUrl)) {
+      if (!data.akadTime) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          path: ["mapsUrl"],
-          message: "Masukkan tautan Google Maps yang valid (diawali https://).",
+          path: ["akadTime"],
+          message: "Jam akad wajib diisi.",
+        });
+      }
+      if (!data.resepsiDate) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["resepsiDate"],
+          message: "Tanggal resepsi wajib diisi.",
+        });
+      } else if (!isValidDate(data.resepsiDate)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["resepsiDate"],
+          message: "Tanggal resepsi tidak valid.",
+        });
+      }
+      if (!data.resepsiTime) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["resepsiTime"],
+          message: "Jam resepsi wajib diisi.",
+        });
+      }
+      if (!data.akadAddress) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["akadAddress"],
+          message: "Alamat lokasi akad nikah wajib diisi.",
+        });
+      }
+      if (!data.akadMapsUrl || !normalizeInvitationLiveUrl(data.akadMapsUrl)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["akadMapsUrl"],
+          message:
+            "Masukkan tautan Google Maps akad nikah yang valid (contoh: https://maps.app.goo.gl/...).",
+        });
+      }
+      if (!data.resepsiAddress) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["resepsiAddress"],
+          message: "Alamat lokasi resepsi pernikahan wajib diisi.",
+        });
+      }
+      if (!data.resepsiMapsUrl || !normalizeInvitationLiveUrl(data.resepsiMapsUrl)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["resepsiMapsUrl"],
+          message:
+            "Masukkan tautan Google Maps resepsi pernikahan yang valid (contoh: https://maps.app.goo.gl/...).",
         });
       }
     }

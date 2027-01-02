@@ -30,8 +30,9 @@ export function ProductStatusToggle({
     <>
       <button
         type="button"
+        disabled={pending}
         onClick={() => setOpen(true)}
-        className={`inline-flex min-h-[36px] items-center rounded-full border px-3 text-xs font-medium transition-colors ${
+        className={`inline-flex min-h-[44px] items-center rounded-full border px-3 text-xs font-medium transition-colors disabled:opacity-50 sm:min-h-[36px] ${
           isActive
             ? "border-button-secondary-border bg-button-secondary text-button-secondary-ink hover:border-button-secondary-border-hover hover:bg-button-secondary-hover"
             : "border-success bg-success-bg text-success-ink"
@@ -51,7 +52,9 @@ export function ProductStatusToggle({
         destructive={isActive}
         pending={pending}
         onConfirm={handleConfirm}
-        onCancel={() => setOpen(false)}
+        onCancel={() => {
+          if (!pending) setOpen(false);
+        }}
       />
     </>
   );

@@ -9,6 +9,8 @@ import {
 import { EmptyState } from "@/components/ui/EmptyState";
 import { requireAdmin } from "@/lib/auth/guards";
 import { syncAutoCompletedOrders } from "@/lib/data/autoComplete";
+import { listRevisionFeeSummaryByOrderIds } from "@/lib/data/invitationRevisions";
+import { buildOrdersSummaryMetrics } from "@/lib/domain/analytics";
 import { getOrderStatusLabel, ORDER_STATUS_LABELS } from "@/lib/domain/orders";
 import { createClient } from "@/lib/supabase/server";
 import type { OrderStatus } from "@/types/database";
@@ -42,7 +44,7 @@ export default async function AdminOrdersPage({
   let query = supabase
     .from("orders")
     .select(
-      "id, order_number, customer_name, customer_email, customer_phone, total, order_status, rental_start_date, return_date, return_status, damage_fee, created_at, updated_at, order_items(id, quantity, product_type_snapshot, custom_details), payments(payment_status, is_demo)"
+      "id, order_number, customer_name, customer_email, customer_phone, total, order_status, rental_start_date, return_date, return_status, damage_fee, created_at, updated_at, order_items(id, product_name_snapshot, quantity, line_total, product_type_snapshot, custom_details), payments(payment_status, is_demo)"
     )
     .order("created_at", { ascending: false });
 
@@ -54,14 +56,18 @@ export default async function AdminOrdersPage({
   if (from) query = query.gte("created_at", `${from}T00:00:00+07:00`);
   if (to) query = query.lte("created_at", `${to}T23:59:59+07:00`);
 
-  const primaryRes = await query;
+  const [primaryRes, revisionFeeMap] = await Promise.all([
+    query,
+    listRevisionFeeSummaryByOrderIds(),
+  ]);
 
+  let loadError = false;
   if (primaryRes.error && primaryRes.error.message.toLowerCase().includes("return_")) {
     migrationWarning = true;
     let fallbackQuery = supabase
       .from("orders")
       .select(
-        "id, order_number, customer_name, customer_email, customer_phone, total, order_status, created_at, order_items(quantity), payments(payment_status, is_demo)"
+        "id, order_number, customer_name, customer_email, customer_phone, total, order_status, created_at, order_items(product_name_snapshot, quantity, line_total), payments(payment_status, is_demo)"
       )
       .order("created_at", { ascending: false });
 
@@ -74,12 +80,27 @@ export default async function AdminOrdersPage({
     if (from) fallbackQuery = fallbackQuery.gte("created_at", `${from}T00:00:00+07:00`);
     if (to) fallbackQuery = fallbackQuery.lte("created_at", `${to}T23:59:59+07:00`);
     const fallbackRes = await fallbackQuery;
-    rawList = fallbackRes.data ?? [];
+    if (fallbackRes.error) {
+      loadError = true;
+      rawList = [];
+    } else {
+      rawList = fallbackRes.data ?? [];
+    }
+  } else if (primaryRes.error) {
+    loadError = true;
+    rawList = [];
   } else {
     rawList = await syncAutoCompletedOrders(primaryRes.data ?? []);
   }
 
-  const allRows = rawList.map(buildAdminOrderRowData);
+  const allRows = rawList.map((raw) => {
+    const fee = revisionFeeMap.get(raw.id);
+    return buildAdminOrderRowData({
+      ...raw,
+      revision_fee: fee?.paidFee ?? 0,
+      revision_fee_count: fee?.paidCount ?? 0,
+    });
+  });
   const statusMatchedAll = migrationWarning || !status
     ? allRows
     : allRows.filter((row) => {
@@ -106,6 +127,19 @@ export default async function AdminOrdersPage({
         ? seserahanRowsForTab
         : statusMatchedAll;
 
+  const summary = buildOrdersSummaryMetrics(
+    rows.map((row) => ({
+      orderStatus: row.order.order_status,
+      digitalServiceStatus: row.digitalServiceStatus,
+      seserahanServiceStatus: row.seserahanServiceStatus,
+      paymentStatus: row.paymentStatus,
+      orderTotal: Number(row.order.total || 0),
+      revisionFee: row.revisionFee,
+      items: Array.isArray(row.order.order_items) ? row.order.order_items : [],
+    })),
+    tipe
+  );
+
   function buildOrderTabHref(nextTipe: string) {
     const p = new URLSearchParams();
     if (nextTipe) p.set("tipe", nextTipe);
@@ -122,6 +156,57 @@ export default async function AdminOrdersPage({
       <header>
         <h1 className="editorial-heading text-3xl sm:text-4xl">Pesanan</h1>
       </header>
+
+      <section
+        aria-label="Ringkasan pesanan"
+        className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4"
+      >
+        <div className="rounded-[14px] border border-border bg-paper p-4 sm:p-5">
+          <p className="text-xs font-medium text-muted">Produk Terlaris</p>
+          <p
+            title={summary.topProduct?.name || "Belum ada penjualan"}
+            className="mt-1.5 truncate font-serif text-xl font-medium text-charcoal"
+          >
+            {summary.topProduct ? summary.topProduct.name : "Belum ada"}
+          </p>
+          <p className="mt-1 text-xs tabular-nums text-muted">
+            {summary.topProduct
+              ? `${summary.topProduct.units} unit terjual · ${summary.topProduct.orderCount} pesanan`
+              : "Belum ada penjualan aktif"}
+          </p>
+        </div>
+
+        <div className="rounded-[14px] border border-border bg-paper p-4 sm:p-5">
+          <p className="text-xs font-medium text-muted">Sedang Berjalan</p>
+          <p className="mt-1.5 text-2xl font-semibold tabular-nums text-charcoal">
+            {summary.inProgressCount}
+          </p>
+          <p className="mt-1 text-xs tabular-nums text-muted">
+            {summary.waitingPaymentCount} menunggu bayar · {summary.readyConfirmCount} tunggu konfirmasi
+          </p>
+        </div>
+
+        <div className="rounded-[14px] border border-border bg-paper p-4 sm:p-5">
+          <p className="text-xs font-medium text-muted">Pesanan Selesai</p>
+          <p className="mt-1.5 text-2xl font-semibold tabular-nums text-charcoal">
+            {summary.completedCount}
+          </p>
+          <p className="mt-1 text-xs tabular-nums text-muted">
+            {summary.completionRatePercent}% dari aktif
+            {summary.cancelledCount > 0 ? ` · ${summary.cancelledCount} batal` : ""}
+          </p>
+        </div>
+
+        <div className="rounded-[14px] border border-border bg-paper p-4 sm:p-5">
+          <p className="text-xs font-medium text-muted">Unit Terjual</p>
+          <p className="mt-1.5 text-2xl font-semibold tabular-nums text-charcoal">
+            {summary.totalUnits} unit
+          </p>
+          <p className="mt-1 text-xs tabular-nums text-muted">
+            {summary.digitalUnits} undangan digital · {summary.seserahanUnits} hias &amp; sewa
+          </p>
+        </div>
+      </section>
 
       {migrationWarning ? (
         <div
@@ -172,7 +257,7 @@ export default async function AdminOrdersPage({
           action="/admin/pesanan"
           hiddenFields={tipe ? [{ name: "tipe", value: tipe }] : []}
           searchLabel="Cari order / nama / email"
-          searchPlaceholder="WA-... atau nama pembeli"
+          searchPlaceholder="Cari order / nama..."
           searchValue={q}
           popoverLabel="Filter pesanan"
           activeCount={(status ? 1 : 0) + (from ? 1 : 0) + (to ? 1 : 0)}
@@ -227,6 +312,15 @@ export default async function AdminOrdersPage({
           </div>
         ) : null}
       </div>
+
+      {loadError ? (
+        <div
+          role="alert"
+          className="rounded-xl border border-danger bg-danger-bg px-4 py-3 text-sm text-danger-ink"
+        >
+          Gagal memuat daftar pesanan dari database. Silakan muat ulang halaman.
+        </div>
+      ) : null}
 
       {rows.length === 0 ? (
         <EmptyState

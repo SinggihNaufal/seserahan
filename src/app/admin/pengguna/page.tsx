@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { requireAdmin } from "@/lib/auth/guards";
+import { listRevisionFeeSummaryByOrderIds } from "@/lib/data/invitationRevisions";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sanitizeBrandDisplayName } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
@@ -22,12 +23,13 @@ export default async function AdminUsersPage({
   const q = params.q?.trim().toLowerCase() || "";
   const supabase = await createClient();
 
-  const [{ data: users }, { data: orders }] = await Promise.all([
+  const [{ data: users }, { data: orders }, revisionFeeMap] = await Promise.all([
     supabase
       .from("profiles")
       .select("id, full_name, phone, role, created_at")
       .order("created_at", { ascending: false }),
-    supabase.from("orders").select("user_id, total, order_status"),
+    supabase.from("orders").select("id, user_id, total, order_status"),
+    listRevisionFeeSummaryByOrderIds(),
   ]);
 
   const emailMap = new Map<string, string>();
@@ -50,9 +52,10 @@ export default async function AdminUsersPage({
   for (const ord of orders ?? []) {
     if (ord.order_status === "cancelled") continue;
     const current = statsMap.get(ord.user_id) ?? { count: 0, total: 0 };
+    const paidRevisionFee = revisionFeeMap.get(ord.id)?.paidFee ?? 0;
     statsMap.set(ord.user_id, {
       count: current.count + 1,
-      total: current.total + Number(ord.total || 0),
+      total: current.total + Number(ord.total || 0) + paidRevisionFee,
     });
   }
 

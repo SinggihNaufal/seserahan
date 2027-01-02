@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { requireAdmin } from "@/lib/auth/guards";
 import { syncSingleAutoCompletedOrder } from "@/lib/data/autoComplete";
+import { listOrderInvitationRevisions } from "@/lib/data/invitationRevisions";
 import { createClient } from "@/lib/supabase/server";
 import {
   extractOrderDetailSummary,
@@ -12,6 +13,8 @@ import {
   formatRupiah,
   getDigitalDeliveryStatus,
   getOrderServiceScope,
+  isInvitationRevisionOpen,
+  summarizeOrderRevisionFees,
 } from "@/lib/domain/orders";
 import { InvitationDeliveryManager } from "@/components/admin/InvitationDeliveryManager";
 import { OrderStatusUpdater } from "@/components/admin/OrderStatusUpdater";
@@ -55,6 +58,11 @@ export default async function AdminOrderDetailPage({
   const items = (Array.isArray(order.order_items) ? order.order_items : []) as OrderItem[];
   const payment = Array.isArray(order.payments) ? order.payments[0] : null;
   const detail = extractOrderDetailSummary(items);
+  const { revisions: orderRevisions } = detail.hasDigital
+    ? await listOrderInvitationRevisions(order.id)
+    : { revisions: [] };
+  const revFees = summarizeOrderRevisionFees(orderRevisions);
+  const grandTotal = Number(order.total) + revFees.paidFee;
   const scope = getOrderServiceScope(detail.hasSeserahan, detail.hasDigital);
   const lifecycles = extractOrderServiceLifecycles(
     order.order_status as OrderStatus,
@@ -88,13 +96,16 @@ export default async function AdminOrderDetailPage({
           items={items}
           total={Number(order.total)}
           damageFee={damageFee}
+          revisionFee={revFees.paidFee}
+          paidRevisionCount={revFees.paidCount}
+          unpaidRevisionFee={revFees.unpaidFee}
           totalLabel="Total Transaksi"
         />
       ),
     },
   ];
 
-  if (detail.invitation.hasAny) {
+  if (detail.hasDigital || detail.invitation.hasAny) {
     infoTabs.push({
       id: "undangan",
       label: "Data Undangan",
@@ -168,18 +179,25 @@ export default async function AdminOrderDetailPage({
     ),
   });
 
+  const hasOpenDigitalRevision = Boolean(
+    detail.invitationDelivery.userRevisionRequest ||
+      orderRevisions.some((r) => isInvitationRevisionOpen(r.status))
+  );
+
   const actionTabs: OrderTabItem[] = [
     {
       id: "status",
       label: "Status",
       content: (
         <OrderStatusUpdater
-          key={`${order.order_status}-${lifecycles.undangan_digital?.status ?? "none"}-${lifecycles.seserahan?.status ?? "none"}`}
+          key={`${order.order_status}-${lifecycles.undangan_digital?.status ?? "none"}-${lifecycles.seserahan?.status ?? "none"}-${detail.invitationDelivery.liveUrl}-${hasOpenDigitalRevision ? "rev" : "clean"}`}
           orderId={order.id}
           orderNumber={order.order_number}
           orderStatus={order.order_status as OrderStatus}
           lifecycles={lifecycles}
           hasLiveUrl={Boolean(detail.invitationDelivery.liveUrl)}
+          liveUrl={detail.invitationDelivery.liveUrl}
+          hasPendingRevision={hasOpenDigitalRevision}
           returnStatus={resolvedReturnStatus}
         />
       ),
@@ -190,12 +208,16 @@ export default async function AdminOrderDetailPage({
     actionTabs.push({
       id: "link-undangan",
       label: "Link Undangan",
-      dot: !digitalLocked && Boolean(detail.invitationDelivery.userRevisionRequest),
+      dot: !digitalLocked && hasOpenDigitalRevision,
       content: (
         <InvitationDeliveryManager
+          key={`${digitalServiceStatus}-${detail.invitationDelivery.liveUrl}-${detail.invitationDelivery.adminNote}-${lifecycles.undangan_digital?.readyAt ?? ""}-${orderRevisions.map((r) => `${r.id}:${r.status}`).join(",")}`}
           orderId={order.id}
+          customerUserId={order.user_id}
           delivery={detail.invitationDelivery}
+          revisions={orderRevisions}
           serviceStatus={digitalServiceStatus}
+          readyAt={lifecycles.undangan_digital?.readyAt ?? ""}
           completedBy={lifecycles.undangan_digital?.completedBy ?? ""}
         />
       ),
@@ -223,7 +245,7 @@ export default async function AdminOrderDetailPage({
     <div className="space-y-5">
       <Link
         href="/admin/pesanan"
-        className="inline-flex min-h-[40px] items-center gap-2 text-sm font-medium text-muted hover:text-charcoal"
+        className="inline-flex min-h-[44px] items-center gap-2 text-sm font-medium text-muted hover:text-charcoal"
       >
         <ArrowLeft className="h-4 w-4" aria-hidden="true" />
         Kembali ke daftar pesanan
@@ -232,7 +254,7 @@ export default async function AdminOrderDetailPage({
       <OrderDetailWorkspace
         orderNumber={order.order_number}
         subtitle={`${formatDateId(order.created_at, true)} · ${order.customer_name} · ${items.length} produk (${detail.totalUnits} unit)`}
-        totalFormatted={formatRupiah(Number(order.total))}
+        totalFormatted={formatRupiah(grandTotal)}
         orderStatus={order.order_status as OrderStatus}
         paymentStatus={(payment?.payment_status ?? "unpaid") as PaymentStatus}
         paymentIsDemo={Boolean(payment?.is_demo)}
@@ -254,10 +276,16 @@ export default async function AdminOrderDetailPage({
           ) : null
         }
         primaryTabs={infoTabs}
+        primaryDefaultTabId={
+          detail.hasDigital && !detail.hasSeserahan ? "undangan" : "produk"
+        }
         primaryAriaLabel="Informasi pesanan"
         secondaryTabs={actionTabs}
         secondaryDefaultTabId={
-          detail.hasDigital && !digitalLocked && detail.invitationDelivery.userRevisionRequest
+          detail.hasDigital &&
+          !digitalLocked &&
+          (hasOpenDigitalRevision ||
+            (digitalServiceStatus === "in_progress" && !detail.invitationDelivery.liveUrl))
             ? "link-undangan"
             : "status"
         }

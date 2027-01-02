@@ -13,6 +13,7 @@ import {
   Package,
   PanelLeftClose,
   PanelLeftOpen,
+  RefreshCw,
   Store,
   UserCog,
   Users,
@@ -36,6 +37,7 @@ const GROUPS = [
     label: "Transaksi",
     items: [
       { label: "Pesanan", href: "/admin/pesanan", icon: ClipboardList },
+      { label: "Revisi", href: "/admin/revisi", icon: RefreshCw },
       { label: "Pembayaran", href: "/admin/pembayaran", icon: CreditCard },
     ],
   },
@@ -106,7 +108,7 @@ function SidebarContent({
                         title={collapsed ? item.label : undefined}
                         aria-label={collapsed ? item.label : undefined}
                         aria-current={active ? "page" : undefined}
-                        className={`flex min-h-[42px] items-center rounded-xl px-4 text-sm font-medium transition-colors duration-150 ${
+                        className={`flex min-h-[44px] items-center rounded-xl px-4 text-sm font-medium transition-colors duration-150 lg:min-h-[42px] ${
                           active
                             ? "bg-deep-sage text-paper"
                             : "text-charcoal/80 hover:bg-ivory hover:text-charcoal"
@@ -173,6 +175,16 @@ export function AdminShell({
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const menuTriggerRef = useRef<HTMLButtonElement>(null);
+
+  function closeMobile() {
+    setMobileOpen(false);
+    requestAnimationFrame(() => {
+      if (menuTriggerRef.current?.isConnected) {
+        menuTriggerRef.current.focus();
+      }
+    });
+  }
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -197,17 +209,17 @@ export function AdminShell({
           aria-label="Menu navigasi admin"
           onCancel={(e) => {
             e.preventDefault();
-            setMobileOpen(false);
+            closeMobile();
           }}
           onClick={(e) => {
-            if (e.target === dialogRef.current) setMobileOpen(false);
+            if (e.target === dialogRef.current) closeMobile();
           }}
           className="m-0 flex h-dvh max-h-dvh w-[min(85vw,264px)] flex-col bg-paper p-0 text-charcoal shadow-2xl lg:hidden"
         >
           <div className="flex shrink-0 items-center justify-end border-b border-border px-3 py-2">
             <button
               type="button"
-              onClick={() => setMobileOpen(false)}
+              onClick={closeMobile}
               aria-label="Tutup menu admin"
               className="flex h-11 w-11 items-center justify-center rounded-full text-charcoal hover:bg-ivory"
             >
@@ -215,22 +227,20 @@ export function AdminShell({
             </button>
           </div>
           <div className="min-h-0 flex-1">
-            <SidebarContent
-              businessName={businessName}
-              onNavigate={() => setMobileOpen(false)}
-            />
+            <SidebarContent businessName={businessName} onNavigate={closeMobile} />
           </div>
         </dialog>
       ) : null}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-4 border-b border-border bg-ivory/98 px-5 lg:px-8 print:hidden">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-4 border-b border-border bg-ivory px-5 lg:px-8 print:hidden">
           <div className="flex min-w-0 items-center gap-3">
             <button
+              ref={menuTriggerRef}
               type="button"
               onClick={() => setMobileOpen(true)}
               aria-expanded={mobileOpen}
-              className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-button-secondary-border bg-button-secondary px-3 text-sm font-medium text-button-secondary-ink transition-colors hover:border-button-secondary-border-hover hover:bg-button-secondary-hover lg:hidden"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-button-secondary-border bg-button-secondary px-3 text-sm font-medium text-button-secondary-ink transition-colors hover:border-button-secondary-border-hover hover:bg-button-secondary-hover lg:hidden"
             >
               <Menu className="h-4 w-4" aria-hidden="true" />
               <span>Menu</span>
@@ -242,6 +252,7 @@ export function AdminShell({
             <button
               type="button"
               onClick={() => setCollapsed((prev) => !prev)}
+              aria-expanded={!collapsed}
               aria-label={collapsed ? "Perbesar sidebar" : "Perkecil sidebar"}
               title={collapsed ? "Perbesar sidebar" : "Perkecil sidebar"}
               className="hidden h-9 w-9 items-center justify-center rounded-lg border border-button-secondary-border bg-button-secondary text-button-secondary-ink transition-colors hover:border-button-secondary-border-hover hover:bg-button-secondary-hover lg:inline-flex"

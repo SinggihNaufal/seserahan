@@ -25,17 +25,24 @@ function ConfirmDialogInner({
   onCancel,
 }: Omit<ConfirmDialogProps, "open">) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const previousActiveRef = useRef<HTMLElement | null>(null);
   const titleId = useId();
   const descId = useId();
 
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
+    previousActiveRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
     if (!dialog.open) {
       dialog.showModal();
     }
     return () => {
       if (dialog.open) dialog.close();
+      const prev = previousActiveRef.current;
+      if (prev && prev.isConnected) {
+        prev.focus();
+      }
     };
   }, []);
 

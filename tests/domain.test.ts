@@ -20,7 +20,10 @@ import {
 } from "../src/lib/domain/catalogFilters.ts";
 import {
   buildDashboardAudit,
+  buildGallerySummaryMetrics,
+  buildOrdersSummaryMetrics,
   buildPaymentPeriodReport,
+  buildProductsSummaryMetrics,
   buildSparklineGeometry,
 } from "../src/lib/domain/analytics.ts";
 import {
@@ -41,14 +44,15 @@ import {
   calculateLineTotal,
   canTransitionOrderStatus,
   deriveOverallOrderStatus,
+  EXTRA_REVISION_FEE,
   extractOrderDetailSummary,
   extractOrderServiceLifecycles,
   filterSelectedCartItems,
   formatDateId,
   formatRupiah,
-  getDefaultRevisionQuota,
   getDigitalDeliveryStatus,
   getInvitationPreviewHref,
+  getInvitationRevisionStatusMeta,
   getOrderAutoCompleteInfo,
   getOrderProgressIndex,
   getOrderProgressSteps,
@@ -56,12 +60,17 @@ import {
   getOrderServiceScopeFromItems,
   getOrderStatusLabel,
   getProductTerms,
+  groupRevisionsByCustomer,
+  isInvitationRevisionOpen,
   isUnoptimizedImageUrl,
+  MAX_FREE_REVISIONS,
   MAX_PRODUCT_IMAGES,
+  normalizeInvitationLiveUrl,
   normalizeProductImages,
   resolveActiveOrderScope,
   slugify,
   summarizeCart,
+  summarizeOrderRevisionFees,
   validateRentalDates,
 } from "../src/lib/domain/orders.ts";
 import {
@@ -228,36 +237,102 @@ test("getInvitationPreviewHref resolves external, relative, fallback, and null f
 });
 
 test("cartCheckoutSchema enforces rental return date, digital details, and terms agreement", () => {
-  const validMixed = cartCheckoutSchema.safeParse({
-    hasSeserahan: true,
-    hasDigital: true,
-    customerName: "Pembeli Uji",
-    customerPhone: "081234567890",
-    rentalStartDate: "2027-01-10",
-    returnDate: "2027-01-13",
-    shippingAddress: "Jl. Contoh No. 12",
-    groomName: "Rafi Pratama",
-    brideName: "Nadia Putri",
-    akadDate: "2027-01-11",
-    eventAddress: "Paviliun Taman Botanical, Bandung",
-    mapsUrl: "https://maps.google.com/?q=Bandung",
-    agreeTerms: "on",
-  });
-  assert.equal(validMixed.success, true);
-
-  const badMaps = cartCheckoutSchema.safeParse({
+  const validDigitalBase = {
     hasSeserahan: false,
     hasDigital: true,
     customerName: "Pembeli Uji",
     customerPhone: "081234567890",
     groomName: "Rafi Pratama",
+    groomParents: "Bapak Hendra & Ibu Sari",
     brideName: "Nadia Putri",
+    brideParents: "Bapak Arif & Ibu Dewi",
     akadDate: "2027-01-11",
-    eventAddress: "Paviliun Taman Botanical, Bandung",
-    mapsUrl: "bukan-link-maps",
-    agreeTerms: "on",
+    akadTime: "08.00 - 10.00 WIB",
+    resepsiDate: "2027-01-11",
+    resepsiTime: "11.00 - 14.00 WIB",
+    akadAddress: "Masjid Raya Bandung, Jl. Dalem Kaum",
+    akadMapsUrl: "https://maps.google.com/?q=Masjid+Raya+Bandung",
+    resepsiAddress: "Paviliun Taman Botanical, Bandung",
+    resepsiMapsUrl: "https://maps.google.com/?q=Bandung",
+    agreeTerms: "on" as const,
+  };
+
+  const validMixed = cartCheckoutSchema.safeParse({
+    ...validDigitalBase,
+    groomInstagram: "@rafipratama",
+    brideInstagram: "@nadiaputri",
+    giftBankName: "BCA",
+    giftInfo: "1234567890 a.n. Nadia Putri",
+    hasSeserahan: true,
+    rentalStartDate: "2027-01-10",
+    returnDate: "2027-01-13",
+    shippingAddress: "Jl. Contoh No. 12",
   });
-  assert.equal(badMaps.success, false);
+  assert.equal(validMixed.success, true);
+
+  const validNoIg = cartCheckoutSchema.safeParse({
+    ...validDigitalBase,
+    groomInstagram: "",
+    brideInstagram: "",
+  });
+  assert.equal(validNoIg.success, true);
+
+  for (const field of [
+    "groomParents",
+    "brideParents",
+    "akadTime",
+    "resepsiDate",
+    "resepsiTime",
+    "akadAddress",
+    "akadMapsUrl",
+    "resepsiAddress",
+    "resepsiMapsUrl",
+  ] as const) {
+    const res = cartCheckoutSchema.safeParse({
+      ...validDigitalBase,
+      [field]: "",
+    });
+    assert.equal(res.success, false, `Expected ${field} to be required`);
+    assert.ok(
+      res.error.issues.some((issue) => issue.path[0] === field),
+      `Expected error path ${field}`
+    );
+  }
+
+  const badResepsiDate = cartCheckoutSchema.safeParse({
+    ...validDigitalBase,
+    resepsiDate: "2027-02-31",
+  });
+  assert.equal(badResepsiDate.success, false);
+  assert.ok(badResepsiDate.error.issues.some((issue) => issue.path[0] === "resepsiDate"));
+
+  const badAkadMaps = cartCheckoutSchema.safeParse({
+    ...validDigitalBase,
+    akadMapsUrl: "bukan-link-maps",
+  });
+  assert.equal(badAkadMaps.success, false);
+  assert.ok(badAkadMaps.error.issues.some((issue) => issue.path[0] === "akadMapsUrl"));
+
+  const bareAkadMaps = cartCheckoutSchema.safeParse({
+    ...validDigitalBase,
+    akadMapsUrl: "maps.app.goo.gl/abc123",
+    resepsiMapsUrl: "maps.app.goo.gl/xyz789",
+  });
+  assert.equal(bareAkadMaps.success, true);
+
+  const emptyProtoMaps = cartCheckoutSchema.safeParse({
+    ...validDigitalBase,
+    akadMapsUrl: "https://",
+  });
+  assert.equal(emptyProtoMaps.success, false);
+  assert.ok(emptyProtoMaps.error.issues.some((issue) => issue.path[0] === "akadMapsUrl"));
+
+  const badResepsiMaps = cartCheckoutSchema.safeParse({
+    ...validDigitalBase,
+    resepsiMapsUrl: "bukan-link-maps",
+  });
+  assert.equal(badResepsiMaps.success, false);
+  assert.ok(badResepsiMaps.error.issues.some((issue) => issue.path[0] === "resepsiMapsUrl"));
 
   const missingAgree = cartCheckoutSchema.safeParse({
     hasSeserahan: true,
@@ -379,9 +454,21 @@ test("normalizeProductImages deduplicates, validates URLs, and caps at 7", () =>
 test("extractOrderDetailSummary deduplicates invitation details, counters, and terms", () => {
   const sharedDetails = {
     mempelai_pria: "Rafi Pratama",
+    orang_tua_pria: "Bapak Hendra & Ibu Sari",
+    instagram_pria: "@rafipratama",
     mempelai_wanita: "Nadia Putri",
+    orang_tua_wanita: "Bapak Arif & Ibu Dewi",
+    instagram_wanita: "@nadiaputri",
     tanggal_akad: "2027-01-11",
-    google_maps: "https://maps.google.com/?q=Bandung",
+    jam_akad: "08.00 - 10.00 WIB",
+    tanggal_resepsi: "2027-01-11",
+    jam_resepsi: "11.00 - 14.00 WIB",
+    alamat_akad: "Masjid Raya Bandung",
+    google_maps_akad: "https://maps.google.com/?q=Masjid+Raya+Bandung",
+    alamat_resepsi: "Paviliun Taman Botanical, Bandung",
+    google_maps_resepsi: "https://maps.google.com/?q=Bandung",
+    bank_amplop_digital: "BCA",
+    amplop_digital: "1234567890 a.n. Nadia Putri",
     preferensi_warna: "Putih & Sage",
     total_undangan_digital: "1 unit",
     total_set_sewa: "2 set",
@@ -413,11 +500,45 @@ test("extractOrderDetailSummary deduplicates invitation details, counters, and t
   assert.equal(summary.hasDigital, true);
   assert.equal(summary.invitation.hasAny, true);
   assert.equal(summary.invitation.groomName, "Rafi Pratama");
+  assert.equal(summary.invitation.groomParents, "Bapak Hendra & Ibu Sari");
+  assert.equal(summary.invitation.groomInstagram, "@rafipratama");
   assert.equal(summary.invitation.brideName, "Nadia Putri");
+  assert.equal(summary.invitation.brideParents, "Bapak Arif & Ibu Dewi");
+  assert.equal(summary.invitation.brideInstagram, "@nadiaputri");
+  assert.equal(summary.invitation.akadTime, "08.00 - 10.00 WIB");
+  assert.equal(summary.invitation.resepsiDate, "2027-01-11");
+  assert.equal(summary.invitation.resepsiTime, "11.00 - 14.00 WIB");
+  assert.equal(summary.invitation.akadAddress, "Masjid Raya Bandung");
+  assert.equal(
+    summary.invitation.akadMapsUrl,
+    "https://maps.google.com/?q=Masjid+Raya+Bandung"
+  );
+  assert.equal(summary.invitation.resepsiAddress, "Paviliun Taman Botanical, Bandung");
+  assert.equal(summary.invitation.resepsiMapsUrl, "https://maps.google.com/?q=Bandung");
+  assert.equal(summary.invitation.giftBankName, "BCA");
+  assert.equal(summary.invitation.giftInfo, "1234567890 a.n. Nadia Putri");
   assert.equal(summary.rentalPreference, "Putih & Sage");
   assert.deepEqual(summary.extraDetails, [
     { label: "catatan lama", value: "Info lama", isUrl: false },
   ]);
+
+  const legacySummary = extractOrderDetailSummary([
+    {
+      quantity: 1,
+      product_type_snapshot: "undangan_digital",
+      terms_snapshot: "",
+      custom_details: {
+        alamat_acara: "Gedung Lama Bandung",
+        google_maps: "https://maps.google.com/?q=Gedung+Lama",
+      },
+    },
+  ]);
+  assert.equal(legacySummary.invitation.hasAny, true);
+  assert.equal(legacySummary.invitation.akadAddress, "Gedung Lama Bandung");
+  assert.equal(legacySummary.invitation.akadMapsUrl, "https://maps.google.com/?q=Gedung+Lama");
+  assert.equal(legacySummary.invitation.resepsiAddress, "");
+  assert.equal(legacySummary.invitation.resepsiMapsUrl, "");
+  assert.deepEqual(legacySummary.extraDetails, []);
   assert.deepEqual(
     summary.uniqueTerms.map((t) => t.label),
     ["Ketentuan Hias dan Sewa Seserahan", "Ketentuan Undangan Digital"]
@@ -425,11 +546,9 @@ test("extractOrderDetailSummary deduplicates invitation details, counters, and t
   assert.equal(formatDateId("2027-01-11"), "11 Januari 2027");
 });
 
-test("getDefaultRevisionQuota and invitationDelivery parsing work cleanly", () => {
-  assert.equal(getDefaultRevisionQuota("Paket Hemat"), 2);
-  assert.equal(getDefaultRevisionQuota("Paket Lengkap"), 5);
-  assert.equal(getDefaultRevisionQuota("Paket Eksklusif"), 10);
-  assert.equal(getDefaultRevisionQuota(""), 2);
+test("invitationDelivery parsing enforces 3 free revisions and Rp25k extra", () => {
+  assert.equal(MAX_FREE_REVISIONS, 3);
+  assert.equal(EXTRA_REVISION_FEE, 25000);
 
   const summary = extractOrderDetailSummary([
     {
@@ -441,7 +560,8 @@ test("getDefaultRevisionQuota and invitationDelivery parsing work cleanly", () =
         mempelai_pria: "Rafi",
         link_undangan_jadi: "https://undangan.serah.in/nadia-rafi",
         kuota_revisi: "5",
-        revisi_terpakai: "1",
+        revisi_terpakai: "3",
+        revisi_berbayar_terpakai: "1",
         catatan_undangan_admin: "Cek jadwal akad",
         permintaan_revisi_user: "Ubah jam resepsi ke 11.30",
         waktu_permintaan_revisi: "2026-12-31T10:00:00Z",
@@ -450,11 +570,305 @@ test("getDefaultRevisionQuota and invitationDelivery parsing work cleanly", () =
   ]);
 
   assert.equal(summary.invitationDelivery.liveUrl, "https://undangan.serah.in/nadia-rafi");
-  assert.equal(summary.invitationDelivery.revisionQuota, 5);
-  assert.equal(summary.invitationDelivery.revisionsUsed, 1);
+  assert.equal(summary.invitationDelivery.revisionQuota, 3);
+  assert.equal(summary.invitationDelivery.revisionsUsed, 3);
+  assert.equal(summary.invitationDelivery.paidRevisionsUsed, 1);
   assert.equal(summary.invitationDelivery.adminNote, "Cek jadwal akad");
   assert.equal(summary.invitationDelivery.userRevisionRequest, "Ubah jam resepsi ke 11.30");
   assert.equal(summary.extraDetails.length, 0);
+
+  assert.equal(isInvitationRevisionOpen("requested"), true);
+  assert.equal(isInvitationRevisionOpen("invoice_sent"), true);
+  assert.equal(isInvitationRevisionOpen("paid"), true);
+  assert.equal(isInvitationRevisionOpen("completed"), false);
+  assert.equal(isInvitationRevisionOpen("cancelled"), false);
+
+  assert.equal(getInvitationRevisionStatusMeta("requested", false).label, "Siap Dikerjakan");
+  assert.equal(getInvitationRevisionStatusMeta("requested", true).label, "Menunggu Invoice");
+  assert.equal(
+    getInvitationRevisionStatusMeta("invoice_sent", true).label,
+    "Menunggu Bayar QRIS"
+  );
+  assert.equal(
+    getInvitationRevisionStatusMeta("paid", true).label,
+    "Lunas · Siap Dikerjakan"
+  );
+  assert.equal(getInvitationRevisionStatusMeta("completed", true).label, "Selesai");
+  assert.equal(getInvitationRevisionStatusMeta("cancelled", false).label, "Dibatalkan");
+});
+
+test("normalizeInvitationLiveUrl normalizes valid URLs and rejects invalid values", () => {
+  assert.equal(
+    normalizeInvitationLiveUrl("https://undangan.serah.in/nadia-rafi"),
+    "https://undangan.serah.in/nadia-rafi"
+  );
+  assert.equal(
+    normalizeInvitationLiveUrl("undangan.serah.in/nadia-rafi"),
+    "https://undangan.serah.in/nadia-rafi"
+  );
+  assert.equal(normalizeInvitationLiveUrl("   "), null);
+  assert.equal(normalizeInvitationLiveUrl("bukan link"), null);
+  assert.equal(normalizeInvitationLiveUrl("javascript:alert(1)"), null);
+});
+
+test("groupRevisionsByCustomer groups per user and order with actionable sorting", () => {
+  const grouped = groupRevisionsByCustomer([
+    {
+      id: "r1",
+      order_id: "o-done",
+      user_id: "u-budi",
+      revision_number: 1,
+      is_paid_extra: false,
+      fee_amount: 0,
+      status: "completed",
+      created_at: "2027-01-01T10:00:00Z",
+      updated_at: "2027-01-02T10:00:00Z",
+      order_number: "WA-DONE",
+      customer_name: "Budi",
+      customer_phone: "081200000001",
+      customer_email: "budi@test.id",
+      order_status: "completed",
+      live_url: "https://undangan.serah.in/budi",
+      free_revisions_used: 1,
+      paid_revisions_used: 0,
+    },
+    {
+      id: "r2",
+      order_id: "o-n1",
+      user_id: "u-nadia",
+      revision_number: 4,
+      is_paid_extra: true,
+      fee_amount: 25000,
+      status: "requested",
+      created_at: "2027-01-01T08:00:00Z",
+      updated_at: "2027-01-01T08:00:00Z",
+      order_number: "WA-NADIA-1",
+      customer_name: "Nadia",
+      customer_phone: "081200000002",
+      customer_email: "nadia@test.id",
+      order_status: "in_progress",
+      live_url: "https://undangan.serah.in/nadia-1",
+      free_revisions_used: 3,
+      paid_revisions_used: 0,
+    },
+    {
+      id: "r3",
+      order_id: "o-n2",
+      user_id: "u-nadia",
+      revision_number: 1,
+      is_paid_extra: false,
+      fee_amount: 0,
+      status: "completed",
+      created_at: "2026-12-30T08:00:00Z",
+      updated_at: "2026-12-31T08:00:00Z",
+      order_number: "WA-NADIA-2",
+      customer_name: "Nadia",
+      customer_phone: "081200000002",
+      customer_email: "nadia@test.id",
+      order_status: "completed",
+      live_url: "https://undangan.serah.in/nadia-2",
+      free_revisions_used: 1,
+      paid_revisions_used: 0,
+    },
+  ]);
+
+  assert.equal(grouped.length, 2);
+  assert.equal(grouped[0].userId, "u-nadia");
+  assert.equal(grouped[0].orderCount, 2);
+  assert.equal(grouped[0].totalRevisions, 2);
+  assert.equal(grouped[0].needsInvoiceCount, 1);
+  assert.equal(grouped[0].completedCount, 1);
+  assert.equal(grouped[0].actionableCount, 1);
+  assert.equal(grouped[0].orders[0].orderId, "o-n1");
+  assert.equal(grouped[1].userId, "u-budi");
+  assert.equal(grouped[1].actionableCount, 0);
+});
+
+test("summarizeOrderRevisionFees and buildDashboardAudit sync paid revision revenue cleanly", () => {
+  const feeSummary = summarizeOrderRevisionFees([
+    { is_paid_extra: false, fee_amount: 0, status: "completed" },
+    { is_paid_extra: true, fee_amount: 25000, status: "paid" },
+    { is_paid_extra: true, fee_amount: 25000, status: "completed" },
+    { is_paid_extra: true, fee_amount: 25000, status: "invoice_sent" },
+    { is_paid_extra: true, fee_amount: 25000, status: "cancelled" },
+  ]);
+  assert.deepEqual(feeSummary, {
+    paidFee: 50000,
+    paidCount: 2,
+    unpaidFee: 25000,
+    unpaidCount: 1,
+  });
+
+  const now = new Date("2027-01-02T10:00:00.000Z");
+  const audit = buildDashboardAudit(
+    [
+      {
+        id: "ord-1",
+        user_id: "u1",
+        customer_email: "nadia@test.id",
+        total: 350000,
+        order_status: "completed",
+        created_at: "2027-01-01T08:00:00.000Z",
+        order_items: [{ quantity: 1, product_type_snapshot: "undangan_digital" }],
+        payments: [{ payment_status: "paid_demo", amount: 350000 }],
+      },
+    ],
+    1,
+    now,
+    [
+      { amount: 25000, paidAt: "2027-01-02T08:00:00.000Z", orderStatus: "completed" },
+      { amount: 25000, paidAt: "2027-01-02T09:00:00.000Z", orderStatus: "cancelled" },
+    ]
+  );
+  const janBucket = audit.monthlyTrend.find((b) => b.key === "2027-01");
+  assert.ok(janBucket);
+  assert.equal(janBucket.paidRevenue, 375000);
+});
+
+test("buildOrdersSummaryMetrics ranks bestsellers per category and matches settled revenue", () => {
+  const sample = [
+    {
+      orderStatus: "completed",
+      digitalServiceStatus: "completed",
+      seserahanServiceStatus: "completed",
+      paymentStatus: "paid_demo",
+      orderTotal: 1500000,
+      revisionFee: 25000,
+      items: [
+        {
+          product_name_snapshot: "Box Akrilik Sage",
+          product_type_snapshot: "seserahan",
+          quantity: 2,
+          line_total: 1200000,
+        },
+        {
+          product_name_snapshot: "Tema Zaitun",
+          product_type_snapshot: "undangan_digital",
+          quantity: 1,
+          line_total: 300000,
+        },
+      ],
+    },
+    {
+      orderStatus: "in_progress",
+      digitalServiceStatus: "in_progress",
+      seserahanServiceStatus: null,
+      paymentStatus: "paid_manual",
+      orderTotal: 600000,
+      revisionFee: 0,
+      items: [
+        {
+          product_name_snapshot: "Tema Zaitun",
+          product_type_snapshot: "undangan_digital",
+          quantity: 2,
+          line_total: 600000,
+        },
+      ],
+    },
+    {
+      orderStatus: "cancelled",
+      digitalServiceStatus: "cancelled",
+      seserahanServiceStatus: null,
+      paymentStatus: "unpaid",
+      orderTotal: 900000,
+      revisionFee: 0,
+      items: [
+        {
+          product_name_snapshot: "Tema Batal",
+          product_type_snapshot: "undangan_digital",
+          quantity: 10,
+          line_total: 900000,
+        },
+      ],
+    },
+  ];
+
+  const all = buildOrdersSummaryMetrics(sample, "");
+  assert.equal(all.topProduct?.name, "Tema Zaitun");
+  assert.equal(all.topProduct?.units, 3);
+  assert.equal(all.topProduct?.orderCount, 2);
+  assert.equal(all.inProgressCount, 1);
+  assert.equal(all.completedCount, 1);
+  assert.equal(all.cancelledCount, 1);
+  assert.equal(all.completionRatePercent, 50);
+  assert.equal(all.totalUnits, 5);
+  assert.equal(all.digitalUnits, 3);
+  assert.equal(all.seserahanUnits, 2);
+
+  const seserahanOnly = buildOrdersSummaryMetrics(sample, "seserahan");
+  assert.equal(seserahanOnly.topProduct?.name, "Box Akrilik Sage");
+  assert.equal(seserahanOnly.topProduct?.units, 2);
+  assert.equal(seserahanOnly.seserahanUnits, 2);
+  assert.equal(seserahanOnly.digitalUnits, 0);
+});
+
+test("buildProductsSummaryMetrics and buildGallerySummaryMetrics compute real totals and empty defaults", () => {
+  const emptyProducts = buildProductsSummaryMetrics([]);
+  assert.deepEqual(emptyProducts, {
+    totalProducts: 0,
+    activeCount: 0,
+    inactiveCount: 0,
+    featuredCount: 0,
+    digitalCount: 0,
+    seserahanCount: 0,
+    totalVariants: 0,
+    totalImages: 0,
+    minPrice: null,
+    maxPrice: null,
+  });
+
+  const prodSummary = buildProductsSummaryMetrics([
+    {
+      product_type: "seserahan",
+      base_price: 950000,
+      cover_image: "/images/a.jpg",
+      is_active: true,
+      is_featured: true,
+      variants: [{ id: "v1" }, { id: "v2" }],
+      images: [{ id: "i1" }, { id: "i2" }, { id: "i3" }],
+    },
+    {
+      product_type: "undangan_digital",
+      base_price: 300000,
+      cover_image: "/images/b.jpg",
+      is_active: false,
+      is_featured: false,
+      variants: [{ id: "v3" }],
+      images: [],
+    },
+  ]);
+  assert.equal(prodSummary.totalProducts, 2);
+  assert.equal(prodSummary.activeCount, 1);
+  assert.equal(prodSummary.inactiveCount, 1);
+  assert.equal(prodSummary.featuredCount, 1);
+  assert.equal(prodSummary.seserahanCount, 1);
+  assert.equal(prodSummary.digitalCount, 1);
+  assert.equal(prodSummary.totalVariants, 3);
+  assert.equal(prodSummary.totalImages, 4);
+  assert.equal(prodSummary.minPrice, 300000);
+  assert.equal(prodSummary.maxPrice, 950000);
+
+  const emptyGallery = buildGallerySummaryMetrics([], 6);
+  assert.equal(emptyGallery.totalItems, 0);
+  assert.equal(emptyGallery.linkedFilterCount, 0);
+  assert.equal(emptyGallery.totalFiltersCount, 6);
+
+  const galSummary = buildGallerySummaryMetrics(
+    [
+      { category: "seserahan", filterKey: "akrilik", isActive: true },
+      { category: "seserahan", filterKey: "akrilik", isActive: false },
+      { category: "undangan_digital", filterKey: "editorial", isActive: true },
+      { category: "undangan_digital", filterKey: "", isActive: true },
+    ],
+    8
+  );
+  assert.equal(galSummary.totalItems, 4);
+  assert.equal(galSummary.activeCount, 3);
+  assert.equal(galSummary.hiddenCount, 1);
+  assert.equal(galSummary.seserahanCount, 2);
+  assert.equal(galSummary.digitalCount, 2);
+  assert.equal(galSummary.linkedFilterCount, 2);
+  assert.equal(galSummary.totalFiltersCount, 8);
 });
 
 test("getOrderAutoCompleteInfo computes 3-day deadline and expiration cleanly", () => {
